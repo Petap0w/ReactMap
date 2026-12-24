@@ -16,7 +16,6 @@ import { useOpacity } from '@hooks/useOpacity'
 import { useForcePopup } from '@hooks/useForcePopup'
 import { useManualPopupTracker } from '@hooks/useManualPopupTracker'
 import { sendNotification } from '@services/desktopNotification'
-import { useMapStore } from '@store/useMapStore'
 import { TooltipWrapper } from '@components/ToolTipWrapper'
 import { getTimeUntil } from '@utils/getTimeUntil'
 import { normalizeCategory } from '@utils/normalizeCategory'
@@ -92,23 +91,24 @@ const BasePokemonTile = (pkmn) => {
     ]
   }, basicEqualFn)
 
-  // This selector runs for every marker on every useMemory change (each
-  // pan writes timeOfDay), so it stays cheap; the asset lookups below only
-  // rerun when their inputs change.
-  const [timerOverride, configZoom, timeOfDay, Icons, Audio] = useMemory(
-    (s) => [
-      s.timerList.includes(pkmn.id),
-      s.config.general.interactionRangeZoom <=
-        useMapStore.getState().map.getZoom(),
-      s.timeOfDay,
-      s.Icons,
-      s.Audio,
-    ],
-    basicEqualFn,
-  )
+  // This selector runs for every marker on every useMemory change, so it
+  // stays cheap; the asset lookups below only rerun when their inputs change.
+  const [timerOverride, interactionRangeZoom, timeOfDay, Icons, Audio] =
+    useMemory(
+      (s) => [
+        s.timerList.includes(pkmn.id),
+        s.config.general.interactionRangeZoom,
+        s.timeOfDay,
+        s.Icons,
+        s.Audio,
+      ],
+      basicEqualFn,
+    )
+  // the stored zoom, so the tile re-renders when a zoom crosses the threshold
+  const configZoom = useStorage((s) => s.zoom >= interactionRangeZoom)
   // Icons and Audio are changed in place when the viewer picks another set,
   // and the stored selection is a new object each time, so it keys the
-  // lookups
+  // lookups and the icon
   const iconSelection = useStorage((s) => s.icons)
   const audioSelection = useStorage((s) => s.audio)
   const badgeId = getBadge(pkmn.bestPvp)
@@ -284,7 +284,8 @@ const BasePokemonTile = (pkmn) => {
             backgroundUrl,
           })
         : basicPokemonMarker({ iconUrl, iconSize }),
-    // the icon reads only these pkmn fields
+    // the icon reads only these pkmn fields, and the weather, grass and
+    // modifier assets straight from Icons
     [
       fancy,
       pkmn.id,
@@ -300,6 +301,8 @@ const BasePokemonTile = (pkmn) => {
       opacity,
       timeOfDay,
       backgroundUrl,
+      Icons,
+      iconSelection,
     ],
   )
 
@@ -345,7 +348,7 @@ const BasePokemonTile = (pkmn) => {
         }
         position={finalLocation}
         icon={icon}
-        interactive={true}
+        interactive
         eventHandlers={
           perms?.pokemonpopup
             ? { popupopen: handlePopupOpen }

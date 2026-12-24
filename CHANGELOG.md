@@ -1,3 +1,126 @@
+## [1.59.1](https://github.com/WatWowMap/ReactMap/compare/v1.59.0...v1.59.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **locales:** only serve known locales ([8d86be2](https://github.com/WatWowMap/ReactMap/commit/8d86be243a685a74fee883549966f1114b91e3d8))
+
+# [1.59.0](https://github.com/WatWowMap/ReactMap/compare/v1.58.2...v1.59.0) (2026-11-19)
+
+
+### Features
+
+* **pokemon:** show what the game shows in the popup icon ([cc62811](https://github.com/WatWowMap/ReactMap/commit/cc628117168fc5585bbb2a023b3218d75a709aa1)), closes [#442](https://github.com/WatWowMap/ReactMap/issues/442)
+
+## [1.58.2](https://github.com/WatWowMap/ReactMap/compare/v1.58.1...v1.58.2) (2026-11-16)
+
+
+### Bug Fixes
+
+* **pokestop:** let the Decoy filter match unconfirmed Giovanni ([0638ea2](https://github.com/WatWowMap/ReactMap/commit/0638ea28e1bb1b89d69e550cdbb237accfa4d0be))
+
+## [1.58.1](https://github.com/WatWowMap/ReactMap/compare/v1.58.0...v1.58.1) (2026-11-11)
+
+
+### Bug Fixes
+
+* **station:** keep every placed pokemon across multiple sources ([8142b3d](https://github.com/WatWowMap/ReactMap/commit/8142b3d27e9ee1e60f2e8e30548e7276e7f9db34))
+
+# [1.58.0](https://github.com/WatWowMap/ReactMap/compare/v1.57.1...v1.58.0) (2026-11-10)
+
+
+### Features
+
+* **webhooks:** native PoracleNG v2 tracking rules, v1 via adapter ([#1273](https://github.com/WatWowMap/ReactMap/issues/1273)) ([d685632](https://github.com/WatWowMap/ReactMap/commit/d6856326ae1127b45dedcfb8121a533a9c3e0bda))
+
+## [1.57.1](https://github.com/WatWowMap/ReactMap/compare/v1.57.0...v1.57.1) (2026-11-02)
+
+
+### Bug Fixes
+
+* **profile:** only offer account linking to local sign-ins ([#1261](https://github.com/WatWowMap/ReactMap/issues/1261)) ([f01a1a2](https://github.com/WatWowMap/ReactMap/commit/f01a1a22fda0f4e6886e98785bca8221173d1a4b))
+
+# [1.57.0](https://github.com/WatWowMap/ReactMap/compare/v1.56.3...v1.57.0) (2026-11-01)
+
+
+### Bug Fixes
+
+* **geocoder:** answer empty when a reverse lookup finds no address ([677ac81](https://github.com/WatWowMap/ReactMap/commit/677ac8173d5db31827adca9e96b624d23709b31c))
+* **search:** skip sources a fort search cannot query ([f56b021](https://github.com/WatWowMap/ReactMap/commit/f56b0216973f9435f659e82256bb76b4d5a22aeb))
+
+
+### Features
+
+* **discord:** accept user ids in roles lists ([b2fa07f](https://github.com/WatWowMap/ReactMap/commit/b2fa07ff2ff9107bea42fe5a691d95b2e8cb4bef))
+
+
+### Performance Improvements
+
+* **map:** make a pan cheap for every marker on the map ([5a9536f](https://github.com/WatWowMap/ReactMap/commit/5a9536fc5402ac9fe1b25028e1ff8a70c737ccee))
+* **map:** rebuild a layer's markers only when its data changes ([4e9c564](https://github.com/WatWowMap/ReactMap/commit/4e9c564617d78a673746028f6fdea396d7a9ce2c))
+* **map:** stop re-rendering every marker when a popup opens ([d4fc29e](https://github.com/WatWowMap/ReactMap/commit/d4fc29eb201f16e85acc119bf4a1426e6b422416))
+* **pokemon:** build a marker's icon only when what it draws changes ([5dac9d3](https://github.com/WatWowMap/ReactMap/commit/5dac9d3075524fe363bd0dca8d7e3cca1409aa64))
+
+## [1.56.3](https://github.com/WatWowMap/ReactMap/compare/v1.56.2...v1.56.3) (2026-11-01)
+
+
+### Bug Fixes
+
+* **holiday:** use standard Wikimedia thumbnail size and load images once ([#1278](https://github.com/WatWowMap/ReactMap/issues/1278)) ([5202ee2](https://github.com/WatWowMap/ReactMap/commit/5202ee2103953e1999b7dbdd90270685a591fcaa))
+
+## [1.56.2](https://github.com/WatWowMap/ReactMap/compare/v1.56.1...v1.56.2) (2026-10-31)
+
+
+### Bug Fixes
+
+* **map:** cancel stale idle timer on repeated blur ([959d74b](https://github.com/WatWowMap/ReactMap/commit/959d74bd43804d947a6777bf4cbe8790c6e045b0)), closes [#1270](https://github.com/WatWowMap/ReactMap/issues/1270)
+
+## [1.56.1](https://github.com/WatWowMap/ReactMap/compare/v1.56.0...v1.56.1) (2026-10-31)
+
+
+### Bug Fixes
+
+* **drawer:** stop scrolled selector grids from reopening blank ([3c493b6](https://github.com/WatWowMap/ReactMap/commit/3c493b6ff4e38a8e0a9b1b3c4885d164de86dc0f)), closes [#1275](https://github.com/WatWowMap/ReactMap/issues/1275)
+
+# [1.56.0](https://github.com/WatWowMap/ReactMap/compare/v1.55.2...v1.56.0) (2026-10-31)
+
+
+### Bug Fixes
+
+* **pokestop:** key mega energy by temp evolution ([6827243](https://github.com/WatWowMap/ReactMap/commit/682724386b1c7ac82952e9e8222568a926f6881f)), closes [UnownHash/Golbat#432](https://github.com/UnownHash/Golbat/issues/432)
+* **pokestop:** read Golbat quest temp evolution id ([8dfbcf6](https://github.com/WatWowMap/ReactMap/commit/8dfbcf663c3a0b45ea10977f08fbe2402af6e9cd)), closes [UnownHash/Golbat#432](https://github.com/UnownHash/Golbat/issues/432)
+
+
+### Features
+
+* **tappable:** support candy rewards ([9b78da7](https://github.com/WatWowMap/ReactMap/commit/9b78da74f0d4fc8298466effaef04a387a2afcdc)), closes [UnownHash/Golbat#428](https://github.com/UnownHash/Golbat/issues/428) [#1272](https://github.com/WatWowMap/ReactMap/issues/1272)
+
+## [1.55.2](https://github.com/WatWowMap/ReactMap/compare/v1.55.1...v1.55.2) (2026-10-24)
+
+
+### Bug Fixes
+
+* **security:** bump body-parser to 2.4.0 ([d826f72](https://github.com/WatWowMap/ReactMap/commit/d826f72bf6161b1c2905074e4c0df89df97bc63a))
+
+## [1.55.1](https://github.com/WatWowMap/ReactMap/compare/v1.55.0...v1.55.1) (2026-10-24)
+
+
+### Bug Fixes
+
+* **server:** restore request body inflation ([410570c](https://github.com/WatWowMap/ReactMap/commit/410570c06f831392c6d029419f40480ebf73b6c0))
+
+# [1.55.0](https://github.com/WatWowMap/ReactMap/compare/v1.54.0...v1.55.0) (2026-10-24)
+
+
+### Bug Fixes
+
+* **security:** patch node2shell (CVE-2026-111497) ([e259ee4](https://github.com/WatWowMap/ReactMap/commit/e259ee4cbf799cd3028d54608ae202d41dca0536))
+
+
+### Features
+
+* **pokemon:** replace encounter ids with encrypted tokens ([19ba69e](https://github.com/WatWowMap/ReactMap/commit/19ba69ef5933aa8a52af22732d3e9fd1e751ab89))
+
 # [1.54.0](https://github.com/WatWowMap/ReactMap/compare/v1.53.2...v1.54.0) (2026-10-20)
 
 

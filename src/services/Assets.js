@@ -228,6 +228,9 @@ export class UAssets {
       id = 'b7'
     } else if (id === 'showcase') {
       id = 'b9'
+    } else if (id.startsWith('incident-')) {
+      // Poracle incident without a named id: the event stop by display type
+      id = `b${id.slice('incident-'.length)}`
     }
     switch (id.charAt(0)) {
       case 'a': {
@@ -266,7 +269,7 @@ export class UAssets {
         return this.getPokestops(id.slice(1))
       case 'm':
         // mega energy
-        return this.getRewards(12, ...id.slice(1).split('-', 2))
+        return this.getRewards(12, ...id.slice(1).split('-', 3))
       case 'p':
         // experience
         return this.getRewards(1, id.slice(1))

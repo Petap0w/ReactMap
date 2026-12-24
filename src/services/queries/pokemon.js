@@ -16,6 +16,7 @@ const core = gql`
     expire_timestamp_verified
     updated
     display_pokemon_id
+    display_pokemon_form
     seen_type
     background
   }
@@ -150,6 +151,7 @@ export const GET_POKEMON_SHINY_STATS = gql`
 export const GET_ONE_POKEMON = gql`
   query GetOnePokemon($id: ID!, $perm: String!) {
     pokemonSingle(id: $id, perm: $perm) {
+      id
       lat
       lon
     }

@@ -48,6 +48,10 @@
       "__name": "API_SHOW_STRATEGIES_IN_CONFIG_API",
       "__format": "boolean"
     },
+    "hideEncounterIds": {
+      "__name": "API_HIDE_ENCOUNTER_IDS",
+      "__format": "boolean"
+    },
     "maxSessions": {
       "__name": "API_MAX_SESSIONS",
       "__format": "number"
@@ -1316,6 +1320,18 @@
       },
       "items": {
         "__name": "DEFAULT_FILTERS_TAPPABLES_ITEMS",
+        "__format": "boolean"
+      },
+      "megaEnergy": {
+        "__name": "DEFAULT_FILTERS_TAPPABLES_MEGA_ENERGY",
+        "__format": "boolean"
+      },
+      "candy": {
+        "__name": "DEFAULT_FILTERS_TAPPABLES_CANDY",
+        "__format": "boolean"
+      },
+      "xlCandy": {
+        "__name": "DEFAULT_FILTERS_TAPPABLES_XL_CANDY",
         "__format": "boolean"
       }
     },
