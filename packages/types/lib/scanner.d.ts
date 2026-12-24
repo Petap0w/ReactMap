@@ -23,7 +23,6 @@ export interface Device {
   lat: number
   lon: number
   type: string
-  isMad: boolean
   route: any // JSON
   radius: number
 }
@@ -131,7 +130,7 @@ export interface Quest {
   quest_rewards: string
   quest_template: string
   quest_reward_type: number
-  quest_task: string
+  quest_reward_amount: number
   quest_item_id: number
   quest_title: string
   item_amount: number
@@ -146,6 +145,7 @@ export interface Quest {
   quest_shiny_probability?: number
   mega_pokemon_id: number
   mega_amount: number
+  temp_evolution?: number
   candy_pokemon_id: number
   candy_amount: number
   xl_candy_pokemon_id: number
@@ -159,12 +159,12 @@ export interface Invasion {
   grunt_type: number
   incident_expire_timestamp: number
   confirmed: boolean
-  slot_1_pokemon_id: number
-  slot_1_form: number
-  slot_2_pokemon_id: number
-  slot_2_form: number
-  slot_3_pokemon_id: number
-  slot_3_form: number
+  slot_1_pokemon_id: number | null
+  slot_1_form: number | null
+  slot_2_pokemon_id: number | null
+  slot_2_form: number | null
+  slot_3_pokemon_id: number | null
+  slot_3_form: number | null
 }
 
 export interface ShowcaseEntry extends PokemonDisplay {
@@ -179,9 +179,20 @@ export interface ShowcaseDetails {
   contest_entries: ShowcaseEntry[]
 }
 
+export interface ShowcaseFocus {
+  type: string
+  pokemon_id?: number
+  pokemon_form?: number
+  pokemon_type_1?: number
+  pokemon_type_2?: number
+  min_level?: number
+  [key: string]: unknown
+}
+
 export interface Event {
   display_type: number
   event_expire_timestamp: number
+  showcase_focus: ShowcaseFocus | null
   showcase_pokemon_id: number
   showcase_pokemon_form_id: number
   showcase_pokemon_type_id: number
@@ -211,10 +222,10 @@ export interface Pokestop {
   power_up_points: number
   power_up_end_timestamp: number
   showcase_expiry?: number
+  showcase_focus?: ShowcaseFocus | string | null
   showcase_pokemon_id?: number
   showcase_ranking_standard?: number
   showcase_rankings?: ShowcaseDetails | string
-  hasShowcase: boolean
   incident_blocker_display_type: number | null
   incident_blocker_expire_timestamp: number | null
 }
@@ -234,6 +245,7 @@ export interface Pokemon {
   costume: number
   gender: Gender
   display_pokemon_id: number
+  display_pokemon_form: number
   weight: number
   height: number
   size: number
@@ -259,8 +271,6 @@ export interface Pokemon {
   expire_timestamp_verified: boolean
   updated: number
   pvp: CleanPvp
-  pvp_rankings_great_league?: import('ohbem').PvPRankEntry[]
-  pvp_rankings_ultra_league?: import('ohbem').PvPRankEntry[]
   distance?: number
   shiny?: boolean
 }
@@ -286,7 +296,10 @@ export interface Tappable {
   lon: number
   type: string
   fort_id: string | null
-  item_id: number
+  item_id: number | null
+  reward_type?: string | null
+  reward_pokemon_id?: number | null
+  temp_evolution?: number | null
   count: number | null
   expire_timestamp: number | null
   expire_timestamp_verified: boolean
@@ -379,6 +392,24 @@ export interface StationPokemon extends PokemonDisplay {
   bread_mode: number
 }
 
+export interface StationBattle {
+  battle_level: number
+  battle_start?: number
+  battle_end?: number
+  updated?: number
+  battle_pokemon_id: number
+  battle_pokemon_form: number
+  battle_pokemon_costume: number
+  battle_pokemon_gender: Gender
+  battle_pokemon_alignment: number
+  battle_pokemon_bread_mode: number
+  battle_pokemon_move_1: number
+  battle_pokemon_move_2: number
+  battle_pokemon_stamina?: number
+  battle_pokemon_cp_multiplier?: number
+  battle_pokemon_estimated_cp?: number
+}
+
 export interface Station<Parsed extends boolean = false> {
   id: string
   lat: number
@@ -412,6 +443,7 @@ export interface Station<Parsed extends boolean = false> {
   stationed_pokemon: Parsed extends true
     ? StationPokemon[]
     : string | StationPokemon[]
+  battles?: StationBattle[]
   updated: number
 }
 

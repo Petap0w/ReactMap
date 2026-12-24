@@ -11,7 +11,7 @@ import { useMemory } from '@store/useMemory'
 import { Query } from '@services/queries'
 import { METHODS } from '@assets/constants'
 import { DiscordButton } from '@components/auth/Discord'
-import { TelegramWidget } from '@components/auth/Telegram'
+import { TelegramLogin } from '@components/auth/Telegram'
 import { Notification } from '@components/Notification'
 import { getProperName } from '@utils/strings'
 
@@ -23,6 +23,10 @@ export function LinkAccounts() {
   )
 
   const [refreshing, setRefreshing] = React.useState(false)
+  // only a local session (which carries no strategy) can link accounts, and
+  // pick which one alerts, Discord and Telegram sign-ins use their own
+  const isLocal = !['discord', 'telegram'].includes(auth.strategy)
+  const showWebhookStrategy = isLocal && !!auth.discordId && !!auth.telegramId
 
   const [setWebhookStrategy] = useMutation(Query.user('SET_WEBHOOK_STRATEGY'))
 
@@ -35,11 +39,15 @@ export function LinkAccounts() {
       <Grid2 container alignItems="center" justifyContent="center">
         {METHODS.map((method, i) => {
           if (!auth.methods.includes(method)) return null
+          if (!auth[`${method}Id`] && !isLocal) return null
           const Component = i ? (
-            <TelegramWidget
+            <TelegramLogin
               authUrl={telegramAuthUrl}
               botName={telegramBotName}
-            />
+              size="medium"
+            >
+              link_telegram
+            </TelegramLogin>
           ) : (
             <DiscordButton href={discordAuthUrl} size="medium">
               {t('link_discord')}
@@ -58,7 +66,7 @@ export function LinkAccounts() {
             </Grid2>
           )
         })}
-        {auth.discordId && auth.telegramId && (
+        {showWebhookStrategy && (
           <Grid2 container alignItems="center" justifyContent="center">
             <Grid2 xs={6} sm={6} md={5} textAlign="center" padding="20px 0">
               <Typography>{t('select_webhook_strategy')}</Typography>

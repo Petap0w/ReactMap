@@ -84,13 +84,7 @@ export type Config<Client extends boolean = false> = DeepMerge<
         leagues: {
           minRank?: number
           maxRank?: number
-          littleCupRules?: boolean
         }[]
-        leagueObj: {
-          [key in BaseConfig['api']['pvp']['leagues'][number]['name']]:
-            | number
-            | { little: false; cap: number }
-        }
       }
     }
     map: {
@@ -198,8 +192,27 @@ export interface Webhook {
   host: string
   port: number
   poracleSecret: string
+  /**
+   * Which Poracle API to use. `auto` (the default) uses the PoracleNG v2 API
+   * when the server's `/openapi.json` lists the v2 routes, and v1 otherwise
+   * (PoracleJS, older PoracleNG). `v1` and `v2` skip the check.
+   */
+  apiVersion?: 'auto' | 'v1' | 'v2'
   addressFormat?: string
+  /** Base URL of the geocoding backend. Used for both providers. */
   nominatimUrl?: string
+  /**
+   * Which geocoding backend `nominatimUrl` points at. Photon speaks GeoJSON
+   * rather than Nominatim's JSON, so it needs its own request and response
+   * handling. Defaults to `nominatim`.
+   *
+   * Optional when Poracle reports it. Poracle sends the backend behind its
+   * `providerURL` as `provider`, and ReactMap uses that when this is unset and
+   * `nominatimUrl` was itself inherited from Poracle. A locally configured URL
+   * keeps its local backend, since the two are one setting in two fields.
+   * Setting this explicitly always wins.
+   */
+  geocoderProvider?: 'nominatim' | 'photon'
   trialPeriodEligible?: boolean
   areasToSkip: string[]
   discordRoles: []

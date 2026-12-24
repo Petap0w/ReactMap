@@ -32,6 +32,7 @@ declare global {
 declare module 'express-session' {
   interface SessionData {
     tutorial: boolean
+    discordPromptRetry?: string
   }
 }
 
@@ -50,6 +51,10 @@ declare module '@mui/material/styles' {
       fuchsia: string
       red: string
     }
+    telegram: {
+      main: string
+      contrastText: string
+    }
   }
 
   interface PaletteOptions {
@@ -59,6 +64,10 @@ declare module '@mui/material/styles' {
       yellow: string
       fuchsia: string
       red: string
+    }
+    telegram?: {
+      main: string
+      contrastText: string
     }
   }
 }

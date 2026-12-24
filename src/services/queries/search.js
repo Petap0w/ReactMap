@@ -176,8 +176,10 @@ export const QUESTS = gql`
       quest_shiny
       quest_item_id
       quest_reward_type
+      quest_reward_amount
       mega_pokemon_id
       mega_amount
+      temp_evolution
       stardust_amount
       item_amount
       candy_pokemon_id
@@ -281,6 +283,7 @@ export const MAX_BATTLES = gql`
       # battle_pokemon_evolution
       battle_pokemon_alignment
       battle_pokemon_bread_mode
+      battle_start
       battle_end
     }
   }

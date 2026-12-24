@@ -26,7 +26,7 @@ import { GenderListItem } from './Gender'
 import { QuestConditionSelector } from './QuestConditions'
 
 export function AdvancedFilter() {
-  const { category, id, selectedIds, open } = useLayoutStore(
+  const { category, id, selectedIds, open, showDefaultForms } = useLayoutStore(
     (s) => s.advancedFilter,
   )
   const { t } = useTranslation()
@@ -36,15 +36,16 @@ export function AdvancedFilter() {
   const legacyFilter = useStorage(
     (s) => !!s.userSettings[category]?.legacyFilter,
   )
-  const standard = useMemory((s) =>
-    category === 'pokemon'
+  const defaultFilter = useMemory((s) => {
+    if (!category) return STANDARD_BACKUP
+    return category === 'pokemon'
       ? s.filters[category]?.standard || STANDARD_BACKUP
-      : STANDARD_BACKUP,
-  )
+      : s.filters[category]?.filter?.[id] || STANDARD_BACKUP
+  })
   const easyMode = useStorage((s) => !!s.filters?.[category]?.easyMode)
   const [filters, setFilters] = useDeepStore(
     category ? `filters.${category}.filter.${id}` : `filters.gyms.standard`,
-    standard,
+    defaultFilter,
   )
   const backup = React.useRef(filters)
 
@@ -87,7 +88,7 @@ export function AdvancedFilter() {
     () => [
       {
         name: 'reset',
-        action: () => setFilters({ ...standard }),
+        action: () => setFilters({ ...defaultFilter }),
         color: 'primary',
       },
       {
@@ -96,7 +97,7 @@ export function AdvancedFilter() {
         color: 'secondary',
       },
     ],
-    [standard, filters, setFilters],
+    [defaultFilter, filters, setFilters],
   )
 
   /** @type {import('@mui/material').SwitchProps['onChange']} */
@@ -115,6 +116,11 @@ export function AdvancedFilter() {
 
   if (!id || !category) return null
   const showMoreFilters = category === 'pokemon' && !easyMode
+  const showGenderFilter =
+    showMoreFilters ||
+    ((category === 'gyms' || category === 'stations') && /^\d+-/.test(id))
+  const hasAll = checkIfHasAll(category, id)
+  const controlsDisabled = hasAll && filters.all
   return (
     <Dialog
       open={!!open}
@@ -128,6 +134,7 @@ export function AdvancedFilter() {
             : t('set_size')
         } - ${tId(id, {
           omitFormSuffix: true,
+          showDefaultForms: id.startsWith('a') || showDefaultForms,
         })}`}
         action={() => toggleClose(false)}
       />
@@ -151,7 +158,7 @@ export function AdvancedFilter() {
                       <SliderTile
                         slide={{
                           ...each,
-                          disabled: each.disabled || filters.all,
+                          disabled: each.disabled || controlsDisabled,
                         }}
                         // @ts-ignore
                         handleChange={handleChange}
@@ -162,10 +169,10 @@ export function AdvancedFilter() {
                 </Grid2>
               ))}
               <Grid2 component={List} xs={12} sm={showMoreFilters ? 6 : 12}>
-                {showMoreFilters && (
+                {showGenderFilter && (
                   <GenderListItem
                     field={`filters.${category}.filter.${id}`}
-                    disabled={filters.all}
+                    disabled={controlsDisabled}
                     disableGutters
                   />
                 )}
@@ -179,12 +186,12 @@ export function AdvancedFilter() {
                   <DualBoolToggle
                     items={XXS_XXL}
                     field={`filters.${category}.filter.${id}`}
-                    disabled={filters.all}
+                    disabled={controlsDisabled}
                     label="size_1-size_5"
                   />
                 )}
                 {category === 'pokestops' && <QuestConditionSelector id={id} />}
-                {checkIfHasAll(category, id) ? (
+                {hasAll ? (
                   <DualBoolToggle
                     items={ENABLED_ALL}
                     field={`filters.${category}.filter.${id}`}

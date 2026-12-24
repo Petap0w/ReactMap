@@ -14,8 +14,8 @@ const {
   dnfifyIvFilter,
 } = require('./functions')
 const { filterRTree } = require('../../utils/filterRTree')
+const { encodeEncounterId } = require('../../services/encounterToken')
 const { PokemonFilter } = require('./Frontend')
-const { state } = require('../../services/state')
 
 class PkmnBackend {
   /**
@@ -29,9 +29,7 @@ class PkmnBackend {
    * @param {string[]} perms.areaRestrictions
    * @param {object} mods
    * @param {boolean} mods.onlyLinkGlobal
-   * @param {boolean} mods.pvpV2
    * @param {boolean} mods.hasSize
-   * @param {boolean} mods.isMad
    * @param {boolean} mods.mem
    * @param {boolean} mods.onlyPvpMega
    * @param {boolean} mods.onlyPvp40
@@ -57,7 +55,10 @@ class PkmnBackend {
     this.perms = perms
     this.mods = mods
     this.standard = new PokemonFilter()
-    this.allKeys = [...BASE_KEYS, ...this.pvpConfig.leagues.map((l) => l.name)]
+    this.pvpLeagues = new Set(
+      this.pvpConfig.leagues.map((league) => league.name),
+    )
+    this.allKeys = [...BASE_KEYS, ...this.pvpLeagues]
     this.filter = filter
     this.global = global
     this.filterKeys = this.getRelevantKeys(filter)
@@ -172,9 +173,8 @@ class PkmnBackend {
       : new Set(
           this.allKeys.filter(
             (key) =>
-              (this.pvpConfig.leagueObj[key]
-                ? this.perms.pvp
-                : this.perms.iv) && this.isActive(key, filter),
+              (this.pvpLeagues.has(key) ? this.perms.pvp : this.perms.iv) &&
+              this.isActive(key, filter),
           ),
         )
   }
@@ -207,19 +207,10 @@ class PkmnBackend {
       between(entry.rank, ...this.global[league])
     if (!rankCheck) return false
 
-    const cpCheck =
-      this.mods.pvpV2 ||
-      this.pvpConfig.reactMapHandlesPvp ||
-      entry.cp >= this.pvpConfig.minCp[league]
-    if (!cpCheck) return false
-
     const megaCheck = !entry.evolution || this.mods.onlyPvpMega
     if (!megaCheck) return false
 
-    const capCheck =
-      this.mods.pvpV2 || this.pvpConfig.reactMapHandlesPvp
-        ? entry.capped || this.mods[`onlyPvp${entry.cap}`]
-        : true
+    const capCheck = entry.capped || this.mods[`onlyPvp${entry.cap}`]
     if (!capCheck) return false
 
     return true
@@ -390,17 +381,14 @@ class PkmnBackend {
 
   /**
    * @param {import("@rm/types").Pokemon} pokemon
-   * @param {number} [ts]
    * @returns {{ cleanPvp: import('@rm/types').CleanPvp, bestPvp: number }}
    */
-  buildPvp(pokemon, ts = Math.floor(Date.now() / 1000)) {
-    const parsed = this.pvpConfig.reactMapHandlesPvp
-      ? state.pvp.resultWithCache(pokemon, ts)
-      : getParsedPvp(pokemon)
+  buildPvp(pokemon) {
+    const parsed = getParsedPvp(pokemon)
     const cleanPvp = /** @type {import('@rm/types').CleanPvp} */ ({})
     let bestPvp = 4096
     Object.keys(parsed).forEach((league) => {
-      if (this.pvpConfig.leagueObj[league]) {
+      if (this.pvpLeagues.has(league)) {
         const { filtered, best } = this.getRanks(league, parsed[league])
         if (filtered.length) {
           cleanPvp[league] = filtered
@@ -417,7 +405,7 @@ class PkmnBackend {
    */
   build(pokemon) {
     const result = {
-      id: pokemon.id,
+      id: encodeEncounterId(pokemon.id),
       encounter_id: pokemon.encounter_id,
       spawnpoint_id: pokemon.spawnpoint_id,
       lat: pokemon.lat,
@@ -431,6 +419,7 @@ class PkmnBackend {
       expire_timestamp_verified: !!pokemon.expire_timestamp_verified,
       updated: pokemon.updated,
       display_pokemon_id: pokemon.display_pokemon_id,
+      display_pokemon_form: pokemon.display_pokemon_form,
       seen_type: pokemon.seen_type,
       changed: !!pokemon.changed,
       background: pokemon.background,

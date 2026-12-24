@@ -35,6 +35,8 @@ import { useGetAvailable } from '@hooks/useGetAvailable'
 import { parseQuestConditions } from '@utils/parseConditions'
 import { Img } from '@components/Img'
 import { readableProbability } from '@utils/readableProbability'
+import { getShowcaseBuddyLabelKey } from '@utils/showcaseFocus'
+import { useTranslateById } from '@hooks/useTranslateById'
 import {
   usePokemonBackgroundVisuals,
   usePokemonBackgroundVisual,
@@ -47,6 +49,33 @@ import {
   getInvasionIncidentPriority,
   isIncidentBlockedBy,
 } from './incidentPriority'
+import {
+  getEnabledRocketPokemonFilterKeys,
+  getInvasionFilterGruntTypes,
+  isInvasionFilterEnabled,
+  isRocketPokemonFilterExcluded,
+} from './rocketPokemonFiltering'
+
+const INVASION_REWARD_SLOTS = [
+  {
+    flag: 'firstReward',
+    id: 'slot_1_pokemon_id',
+    form: 'slot_1_form',
+    encounters: 'first',
+  },
+  {
+    flag: 'secondReward',
+    id: 'slot_2_pokemon_id',
+    form: 'slot_2_form',
+    encounters: 'second',
+  },
+  {
+    flag: 'thirdReward',
+    id: 'slot_3_pokemon_id',
+    form: 'slot_3_form',
+    encounters: 'third',
+  },
+]
 
 /**
  *
@@ -255,18 +284,26 @@ export function PokestopPopup({
                                 key={showcaseIcon.tooltipKey}
                                 title={[showcaseIcon.tooltipKey]}
                               >
-                                <div className="invasion-reward">
+                                {showcaseIcon.decoration ? (
+                                  <div className="invasion-reward">
+                                    <img
+                                      className="invasion-reward"
+                                      alt="invasion reward"
+                                      src={showcaseIcon.url}
+                                    />
+                                    <img
+                                      className="invasion-reward-shadow"
+                                      alt="shadow"
+                                      src={Icons.getEventStops(displayType)}
+                                    />
+                                  </div>
+                                ) : (
                                   <img
                                     className="invasion-reward"
-                                    alt="invasion reward"
+                                    alt={t('showcase')}
                                     src={showcaseIcon.url}
                                   />
-                                  <img
-                                    className="invasion-reward-shadow"
-                                    alt="shadow"
-                                    src={Icons.getEventStops(displayType)}
-                                  />
-                                </div>
+                                )}
                               </NameTT>
                             ) : showcaseIcon ? (
                               showcaseIcon.url
@@ -281,6 +318,7 @@ export function PokestopPopup({
                         >
                           <Showcase
                             {...showcase}
+                            showcase_focus={event.showcase_focus}
                             showcase_ranking_standard={
                               event.showcase_ranking_standard
                             }
@@ -327,6 +365,10 @@ const MenuActions = ({
   invasions,
 }) => {
   const { t } = useTranslation()
+  const { t: tPokemon } = useTranslateById({
+    omitFormSuffix: true,
+    showDefaultForms: true,
+  })
   const masterfile = useMemory((s) => s.masterfile)
   const filters = useStorage((s) => s.filters)
   const { available } = useGetAvailable('pokestops')
@@ -361,9 +403,10 @@ const MenuActions = ({
     setState(quests[i].key)
   }
 
-  const excludeInvasion = (i) => {
+  /** @param {number} gruntType */
+  const excludeInvasion = (gruntType) => {
     setAnchorEl(null)
-    setState(`i${invasions[i].grunt_type}`)
+    setState(`i${gruntType}`)
   }
 
   const handleTimer = () => {
@@ -398,7 +441,10 @@ const MenuActions = ({
           reward = `${t(`poke_${quest.xl_candy_pokemon_id}`)} ${t('xl')}`
           break
         case 12:
-          reward = `${t(`poke_${quest.mega_pokemon_id}`)} x${quest.mega_amount}`
+        case 20:
+          reward = `${
+            quest.temp_evolution ? `${t(`evo_${quest.temp_evolution}`)} ` : ''
+          }${t(`poke_${quest.mega_pokemon_id}`)} x${quest.mega_amount}`
           break
         default:
           reward = t(`quest_reward_${quest.quest_reward_type}`)
@@ -414,89 +460,65 @@ const MenuActions = ({
 
   if (hasInvasion || hasLure) {
     if (hasInvasion) {
-      invasions.forEach((invasion, i) => {
-        if (filters.pokestops.filter[`i${invasion.grunt_type}`]?.enabled) {
+      invasions.forEach((invasion) => {
+        // An unconfirmed Giovanni may be a Decoy, so offer each enabled filter
+        // it answers to.
+        getInvasionFilterGruntTypes(
+          invasion.grunt_type,
+          invasion.confirmed,
+        ).forEach((gruntType) => {
+          if (
+            !isInvasionFilterEnabled(
+              gruntType,
+              filters.pokestops.filter,
+              filters.pokestops,
+              masterfile.invasions,
+            )
+          )
+            return
           options.push({
-            key: `${invasion.grunt_type}-${invasion.incident_expire_timestamp}`,
+            key: `${invasion.grunt_type}-${invasion.incident_expire_timestamp}-${gruntType}`,
             name: t('exclude_invasion_multi', {
-              invasion: t(`grunt_a_${invasion.grunt_type}`),
+              invasion: t(`grunt_a_${gruntType}`),
             }),
-            action: () => excludeInvasion(i),
+            action: () => excludeInvasion(gruntType),
           })
-        }
+        })
 
-        if (hasConfirmed) {
+        if (
+          hasConfirmed &&
+          !isRocketPokemonFilterExcluded(invasion.grunt_type)
+        ) {
           const reference = masterfile.invasions[invasion.grunt_type]
           if (reference) {
             const encounters = new Set()
+            INVASION_REWARD_SLOTS.forEach((slot) => {
+              if (!reference[slot.flag]) return
 
-            // Check actual invasion slots first (confirmed invasions)
-            if (
-              invasion.slot_1_pokemon_id &&
-              reference.firstReward &&
-              filters.pokestops.filter[
-                `a${invasion.slot_1_pokemon_id}-${invasion.slot_1_form}`
-              ]?.enabled
-            ) {
-              encounters.add(
-                `a${invasion.slot_1_pokemon_id}-${invasion.slot_1_form}`,
-              )
-            }
-            if (
-              invasion.slot_2_pokemon_id &&
-              reference.secondReward &&
-              filters.pokestops.filter[
-                `a${invasion.slot_2_pokemon_id}-${invasion.slot_2_form}`
-              ]?.enabled
-            ) {
-              encounters.add(
-                `a${invasion.slot_2_pokemon_id}-${invasion.slot_2_form}`,
-              )
-            }
-            if (
-              invasion.slot_3_pokemon_id &&
-              reference.thirdReward &&
-              filters.pokestops.filter[
-                `a${invasion.slot_3_pokemon_id}-${invasion.slot_3_form}`
-              ]?.enabled
-            ) {
-              encounters.add(
-                `a${invasion.slot_3_pokemon_id}-${invasion.slot_3_form}`,
-              )
-            }
+              if (invasion.confirmed && Number(invasion[slot.id]) > 0) {
+                getEnabledRocketPokemonFilterKeys(
+                  invasion[slot.id],
+                  invasion[slot.form],
+                  filters.pokestops.filter,
+                ).forEach((key) => encounters.add(key))
+                return
+              }
 
-            // If no specific Pokemon IDs are set (forced mode), iterate over all possible rewards from masterfile
-            if (
-              !invasion.slot_1_pokemon_id &&
-              !invasion.slot_2_pokemon_id &&
-              !invasion.slot_3_pokemon_id
-            ) {
-              // Iterate over all encounters in the masterfile for this grunt type
-              Object.entries(reference.encounters || {}).forEach(
-                ([position, lineup]) => {
-                  const hasReward =
-                    (position === 'first' && reference.firstReward) ||
-                    (position === 'second' && reference.secondReward) ||
-                    (position === 'third' && reference.thirdReward)
-
-                  if (hasReward && Array.isArray(lineup)) {
-                    lineup.forEach((pokemon) => {
-                      const key = `a${pokemon.id}-${pokemon.form || 0}`
-                      if (filters.pokestops.filter[key]?.enabled) {
-                        encounters.add(key)
-                      }
-                    })
-                  }
-                },
-              )
-            }
+              reference.encounters?.[slot.encounters]?.forEach((pokemon) => {
+                getEnabledRocketPokemonFilterKeys(
+                  pokemon.id,
+                  pokemon.form,
+                  filters.pokestops.filter,
+                ).forEach((key) => encounters.add(key))
+              })
+            })
 
             if (encounters.size)
               options.push(
                 ...[...encounters].map((x) => ({
                   key: x,
                   name: t('exclude_quest_multi', {
-                    reward: t(`poke_${x.slice(1).split('-')[0]}`),
+                    reward: tPokemon(x),
                   }),
                   action: () => {
                     setAnchorEl(null)
@@ -536,8 +558,11 @@ const MenuActions = ({
  */
 const RewardInfo = ({ with_ar, ...quest }) => {
   const { t } = useTranslation()
-  const { src, amount, tt } = getRewardInfo(quest)
+  const { src, amount, tt, rewardAmount } = getRewardInfo(quest)
   const questMessage = useMemory((s) => s.config.misc.questMessage)
+  const hasDualQuestLayer = useMemory(
+    (s) => s.config.misc.questLayerMode === 'dual',
+  )
 
   const labelKeys = Array.isArray(tt) ? tt.filter(Boolean) : tt ? [tt] : []
   const translatedLabel = labelKeys.length
@@ -546,23 +571,7 @@ const RewardInfo = ({ with_ar, ...quest }) => {
   const fallbackLabel = labelKeys.join(' ') || 'quest reward'
   const altLabel = (translatedLabel || fallbackLabel).trim()
 
-  const overrideAmount = Number(
-    {
-      1: quest.xp_amount,
-      2: quest.item_amount,
-      3: quest.stardust_amount,
-      4: quest.candy_amount,
-      9: quest.xl_candy_amount,
-      12: quest.mega_amount,
-    }[quest.quest_reward_type] ?? 0,
-  )
-  const altAmount =
-    typeof amount === 'number' && amount > 0
-      ? amount
-      : Number.isFinite(overrideAmount) && overrideAmount > 0
-        ? overrideAmount
-        : 0
-  const altText = altAmount > 0 ? `${altLabel} x${altAmount}` : altLabel
+  const altText = rewardAmount ? `${altLabel} x${rewardAmount}` : altLabel
 
   return (
     <>
@@ -585,15 +594,16 @@ const RewardInfo = ({ with_ar, ...quest }) => {
           className="search-amount-holder"
           style={{
             fontSize: 'medium',
-            bottom: 20,
           }}
         >
           x{amount}
         </div>
       )}
-      <Typography variant="caption" className="ar-task" noWrap>
-        {questMessage || t(`ar_quest_${!!with_ar}`)}
-      </Typography>
+      {hasDualQuestLayer && (
+        <Typography variant="caption" className="ar-task" noWrap>
+          {questMessage || t(`ar_quest_${!!with_ar}`)}
+        </Typography>
+      )}
     </>
   )
 }
@@ -669,18 +679,12 @@ const QuestRewardRow = ({ quest, visuals }) => {
  * @returns
  */
 const QuestConditions = ({
-  quest_task,
   quest_type,
   quest_target,
   quest_conditions,
   quest_title,
 }) => {
   const { i18n, t } = useTranslation()
-  const madQuestText = useStorage((s) => s.userSettings.pokestops.madQuestText)
-
-  if (madQuestText && quest_task) {
-    return <Typography variant="caption">{quest_task}</Typography>
-  }
 
   if (quest_title && !quest_title.includes('geotarget')) {
     const normalized = `quest_title_${quest_title.toLowerCase()}`
@@ -826,7 +830,9 @@ const ExtraInfo = ({ last_modified_timestamp, updated, lat, lon }) => {
   return (
     <Collapse in={open} timeout="auto" unmountOnExit sx={{ width: '100%' }}>
       <Grid container alignItems="center" justifyContent="center">
-        <TimeStamp time={updated}>last_seen</TimeStamp>
+        <TimeStamp time={updated} xs={last_modified_timestamp ? 6 : 12}>
+          last_seen
+        </TimeStamp>
         <TimeStamp time={last_modified_timestamp}>last_modified</TimeStamp>
         {enablePokestopPopupCoords && (
           <Grid xs={12} textAlign="center">
@@ -930,18 +936,21 @@ const Invasion = ({ grunt_type, confirmed, ...invasion }) => {
  * @param {{
  *   last_update?: number
  *   total_entries?: number
+ *   showcase_focus?: unknown
  *   showcase_ranking_standard: number
  *   children: React.ReactNode
  * }} param0
  * @returns
  */
 const Showcase = ({
+  showcase_focus,
   showcase_ranking_standard,
   total_entries,
   last_update,
   children,
 }) => {
   const { t } = useTranslation()
+  const buddyLabelKey = getShowcaseBuddyLabelKey(showcase_focus)
   return (
     <Grid container>
       <Grid xs={12}>
@@ -952,6 +961,13 @@ const Showcase = ({
           )}
         </Typography>
       </Grid>
+      {buddyLabelKey && (
+        <Grid xs={12}>
+          <Typography variant="subtitle2" align="center">
+            {t(buddyLabelKey)}
+          </Typography>
+        </Grid>
+      )}
       <Grid xs={12}>{children}</Grid>
       <Grid xs={6}>
         <Typography variant="subtitle2" align="center">

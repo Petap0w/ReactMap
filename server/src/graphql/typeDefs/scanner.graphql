@@ -5,7 +5,6 @@ type Device {
   lat: Float
   lon: Float
   type: String
-  isMad: Boolean
   route: JSON
   radius: Int
 }
@@ -74,7 +73,7 @@ type Quest {
   quest_rewards: String
   quest_template: String
   quest_reward_type: Int
-  quest_task: String
+  quest_reward_amount: Int
   quest_item_id: Int
   quest_title: String
   item_amount: Int
@@ -89,6 +88,7 @@ type Quest {
   quest_shiny_probability: Float
   mega_pokemon_id: Int
   mega_amount: Int
+  temp_evolution: Int
   candy_pokemon_id: Int
   candy_amount: Int
   xl_candy_pokemon_id: Int
@@ -119,6 +119,7 @@ type ShowcaseDetails {
 type Event {
   display_type: Int
   event_expire_timestamp: Int
+  showcase_focus: JSON
   showcase_pokemon_id: Int
   showcase_pokemon_form_id: Int
   showcase_pokemon_type_id: Int
@@ -147,7 +148,6 @@ type Pokestop {
   power_up_level: Int
   power_up_points: Int
   power_up_end_timestamp: Int
-  hasShowcase: Boolean
   showcase_expiry: Int
   incident_blocker_display_type: Int
   incident_blocker_expire_timestamp: Int
@@ -170,6 +170,7 @@ type Pokemon {
   costume: Int
   gender: Int
   display_pokemon_id: Int
+  display_pokemon_form: Int
   weight: Float
   height: Float
   size: Float
@@ -214,6 +215,9 @@ type Tappable {
   type: String
   fort_id: String
   item_id: Int
+  reward_type: String
+  reward_pokemon_id: Int
+  temp_evolution: Int
   count: Int
   expire_timestamp: Int
   expire_timestamp_verified: Boolean
@@ -308,6 +312,25 @@ type Station {
   battle_level: Int
   battle_start: Int
   battle_end: Int
+  battle_pokemon_id: Int
+  battle_pokemon_form: Int
+  battle_pokemon_costume: Int
+  battle_pokemon_gender: Int
+  battle_pokemon_alignment: Int
+  battle_pokemon_bread_mode: Int
+  battle_pokemon_move_1: Int
+  battle_pokemon_move_2: Int
+  battle_pokemon_stamina: Int
+  battle_pokemon_cp_multiplier: Float
+  battle_pokemon_estimated_cp: Int
+  battles: [StationBattle]
+}
+
+type StationBattle {
+  battle_level: Int
+  battle_start: Int
+  battle_end: Int
+  updated: Int
   battle_pokemon_id: Int
   battle_pokemon_form: Int
   battle_pokemon_costume: Int

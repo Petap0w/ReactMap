@@ -1,6 +1,6 @@
 // @ts-check
 import * as React from 'react'
-import { useParams } from 'react-router-dom'
+import { useParams } from 'react-router'
 import { useQuery } from '@apollo/client'
 
 import { Query } from '@services/queries'
@@ -57,7 +57,7 @@ export function WebhookQuery({ children }) {
       useMemory.setState({
         manualParams: {
           category: params.category,
-          id: params.id,
+          id: data[`${lowercase}Single`].id ?? params.id,
         },
       })
       setReady(true)

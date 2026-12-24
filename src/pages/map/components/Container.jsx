@@ -7,7 +7,6 @@ import { useStorage } from '@store/useStorage'
 import { useMapStore } from '@store/useMapStore'
 import { ScanOnDemand } from '@features/scanner'
 import { WebhookMarker, WebhookAreaSelection } from '@features/webhooks'
-import { ActiveWeather } from '@features/weather'
 import { timeCheck } from '@utils/timeCheck'
 
 import { Effects } from './Effects'
@@ -24,9 +23,11 @@ function setLocationZoom({ target: map }) {
   const { lat, lng } = map.getCenter()
   const zoom = map.getZoom()
   useStorage.setState({ location: [lat, lng], zoom })
-  useMemory.setState({
-    timeOfDay: timeCheck(lat, lng),
-  })
+  // every marker's useMemory selectors run on any write, so skip a no-op one
+  const timeOfDay = timeCheck(lat, lng)
+  if (useMemory.getState().timeOfDay !== timeOfDay) {
+    useMemory.setState({ timeOfDay })
+  }
   if (map.hasEventListeners('fetchdata')) map.fire('fetchdata')
 }
 
@@ -46,8 +47,9 @@ export function Container() {
         if (ref) {
           const { attributionPrefix } = useMemory.getState().config.general
           ref.attributionControl.setPrefix(attributionPrefix || '')
+          // a zoom fires zoomend and then moveend, so moveend alone covers
+          // both without saving and refetching twice
           ref.on('moveend', setLocationZoom)
-          ref.on('zoomend', setLocationZoom)
         }
         useMapStore.setState({ map: ref })
       }}
@@ -66,7 +68,6 @@ export function Container() {
       <WebhookMarker />
       <WebhookAreaSelection />
       <Nav />
-      <ActiveWeather />
     </MapContainer>
   )
 }

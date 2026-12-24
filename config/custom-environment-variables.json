@@ -48,6 +48,10 @@
       "__name": "API_SHOW_STRATEGIES_IN_CONFIG_API",
       "__format": "boolean"
     },
+    "hideEncounterIds": {
+      "__name": "API_HIDE_ENCOUNTER_IDS",
+      "__format": "boolean"
+    },
     "maxSessions": {
       "__name": "API_MAX_SESSIONS",
       "__format": "number"
@@ -188,6 +192,10 @@
         "__format": "number"
       }
     },
+    "availableRefreshSeconds": {
+      "__name": "API_AVAILABLE_REFRESH_SECONDS",
+      "__format": "number"
+    },
     "queryOnSessionInit": {
       "pokemon": {
         "__name": "API_QUERY_ON_SESSION_INIT_POKEMON",
@@ -312,24 +320,6 @@
       "levels": {
         "__name": "API_PVP_LEVELS",
         "__format": "json"
-      },
-      "reactMapHandlesPvp": {
-        "__name": "API_PVP_REACT_MAP_HANDLES_PVP",
-        "__format": "boolean"
-      },
-      "minCp": {
-        "little": {
-          "__name": "API_PVP_MIN_CP_LITTLE",
-          "__format": "number"
-        },
-        "great": {
-          "__name": "API_PVP_MIN_CP_GREAT",
-          "__format": "number"
-        },
-        "ultra": {
-          "__name": "API_PVP_MIN_CP_ULTRA",
-          "__format": "number"
-        }
       }
     },
     "portalUpdateLimit": {
@@ -492,6 +482,7 @@
         "__name": "MAP_MISC_WEBHOOK_CACHE_HRS",
         "__format": "number"
       },
+      "questLayerMode": "MAP_MISC_QUEST_LAYER_MODE",
       "questMessage": "MAP_MISC_QUEST_MESSAGE",
       "navigationControls": "MAP_MISC_NAVIGATION_CONTROLS",
       "enableFloatingProfileButton": {
@@ -821,12 +812,12 @@
         "__name": "CLIENT_SIDE_OPTIONS_POKESTOPS_CUSTOM_RANGE",
         "__format": "number"
       },
-      "madQuestText": {
-        "__name": "CLIENT_SIDE_OPTIONS_POKESTOPS_MAD_QUEST_TEXT",
-        "__format": "boolean"
-      },
       "hasQuestIndicator": {
         "__name": "CLIENT_SIDE_OPTIONS_POKESTOPS_HAS_QUEST_INDICATOR",
+        "__format": "boolean"
+      },
+      "invasionRewardMarker": {
+        "__name": "CLIENT_SIDE_OPTIONS_POKESTOPS_INVASION_REWARD_MARKER",
         "__format": "boolean"
       },
       "showArQuestDotBadge": {
@@ -1242,10 +1233,6 @@
         "__name": "DEFAULT_FILTERS_POKESTOPS_INVASION_POKEMON",
         "__format": "boolean"
       },
-      "rewardTypes": {
-        "__name": "DEFAULT_FILTERS_POKESTOPS_REWARD_TYPES",
-        "__format": "boolean"
-      },
       "baseMegaEnergyAmounts": {
         "__name": "DEFAULT_FILTERS_POKESTOPS_BASE_MEGA_ENERGY_AMOUNTS",
         "__format": "json"
@@ -1294,6 +1281,18 @@
       },
       "items": {
         "__name": "DEFAULT_FILTERS_TAPPABLES_ITEMS",
+        "__format": "boolean"
+      },
+      "megaEnergy": {
+        "__name": "DEFAULT_FILTERS_TAPPABLES_MEGA_ENERGY",
+        "__format": "boolean"
+      },
+      "candy": {
+        "__name": "DEFAULT_FILTERS_TAPPABLES_CANDY",
+        "__format": "boolean"
+      },
+      "xlCandy": {
+        "__name": "DEFAULT_FILTERS_TAPPABLES_XL_CANDY",
         "__format": "boolean"
       }
     },
@@ -1431,6 +1430,10 @@
         "__name": "DEFAULT_FILTERS_STATIONS_BATTLES",
         "__format": "boolean"
       },
+      "includeUpcoming": {
+        "__name": "DEFAULT_FILTERS_STATIONS_INCLUDE_UPCOMING",
+        "__format": "boolean"
+      },
       "gmaxStationed": {
         "__name": "DEFAULT_FILTERS_STATIONS_GMAX_STATIONED",
         "__format": "boolean"
@@ -1551,11 +1554,6 @@
         "__format": "boolean"
       },
       "scanNextInstance": "SCANNER_SCAN_NEXT_SCAN_NEXT_INSTANCE",
-      "scanNextDevice": "SCANNER_SCAN_NEXT_SCAN_NEXT_DEVICE",
-      "scanNextSleeptime": {
-        "__name": "SCANNER_SCAN_NEXT_SCAN_NEXT_SLEEPTIME",
-        "__format": "number"
-      },
       "userCooldownSeconds": {
         "__name": "SCANNER_SCAN_NEXT_USER_COOLDOWN_SECONDS",
         "__format": "number"

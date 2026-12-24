@@ -228,11 +228,16 @@ export class UAssets {
       id = 'b7'
     } else if (id === 'showcase') {
       id = 'b9'
+    } else if (id.startsWith('incident-')) {
+      // Poracle incident without a named id: the event stop by display type
+      id = `b${id.slice('incident-'.length)}`
     }
     switch (id.charAt(0)) {
-      case 'a':
+      case 'a': {
         // rocket pokemon
-        return this.getPokemon(...id.slice(1).split('-', 2), 0, 0, 0, 1)
+        const [pokemonId, form = 0] = id.slice(1).split('-', 2)
+        return this.getPokemon(pokemonId, form, 0, 0, 0, 1)
+      }
       case 'b':
         // event stops
         return this.getEventStops(id.slice(1))
@@ -264,7 +269,7 @@ export class UAssets {
         return this.getPokestops(id.slice(1))
       case 'm':
         // mega energy
-        return this.getRewards(12, ...id.slice(1).split('-', 2))
+        return this.getRewards(12, ...id.slice(1).split('-', 3))
       case 'p':
         // experience
         return this.getRewards(1, id.slice(1))
@@ -286,6 +291,9 @@ export class UAssets {
       case 'x':
         // xl candy
         return this.getRewards(9, ...id.slice(1).split('-'))
+      case 'y':
+        // buddy Showcase minimum
+        return this.getEventStops(9)
       default:
         // pokemon
         return this.getPokemon(...id.split('-'))
@@ -476,12 +484,18 @@ export class UAssets {
    * @param {string | number} [rewardType]
    * @param {string | number} [id]
    * @param {number} [amount]
+   * @param {number} [tempEvolution]
    * @returns
    */
-  getRewards(rewardType, id, amount = 0) {
+  getRewards(rewardType, id, amount = 0, tempEvolution = 0) {
     try {
       const reward = this.questRewardTypes[rewardType]
-      return this[this.selected.reward]?.class?.reward(reward, id, amount)
+      return this[this.selected.reward]?.class?.reward(
+        reward,
+        id,
+        amount,
+        tempEvolution,
+      )
     } catch (e) {
       console.error(`[${this.assetType.toUpperCase()}]`, e)
       return `${this.fallback}/reward/unset/0.${this.fallbackExt}`

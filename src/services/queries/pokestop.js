@@ -15,7 +15,6 @@ const core = gql`
     power_up_level
     power_up_points
     power_up_end_timestamp
-    hasShowcase
     showcase_expiry
     incident_blocker_display_type
     incident_blocker_expire_timestamp
@@ -36,8 +35,8 @@ const quest = gql`
       quest_target
       quest_conditions
       quest_reward_type
+      quest_reward_amount
       quest_item_id
-      quest_task
       quest_title
       item_amount
       stardust_amount
@@ -51,6 +50,7 @@ const quest = gql`
       quest_shiny_probability
       mega_pokemon_id
       mega_amount
+      temp_evolution
       candy_pokemon_id
       candy_amount
       xl_candy_pokemon_id
@@ -83,6 +83,7 @@ const event = gql`
     events {
       display_type
       event_expire_timestamp
+      showcase_focus
       showcase_pokemon_id
       showcase_pokemon_form_id
       showcase_pokemon_type_id

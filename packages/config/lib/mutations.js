@@ -8,6 +8,7 @@ const { log, TAGS } = require('@rm/logger')
 const { validateJsons } = require('./validateJsons')
 
 let firstRun = true
+const QUEST_LAYER_MODES = new Set(['dual', 'with_ar', 'without_ar'])
 
 /** @param {import('config').IConfig} config */
 const applyMutations = (config) => {
@@ -199,6 +200,14 @@ const applyMutations = (config) => {
         merged.misc.distanceUnit = 'kilometers'
       }
     }
+    if (!QUEST_LAYER_MODES.has(merged.misc.questLayerMode)) {
+      if (firstRun)
+        log.warn(
+          TAGS.config,
+          `Invalid questLayerMode: ${merged.misc.questLayerMode}, only 'dual', 'with_ar', OR 'without_ar' are allowed.`,
+        )
+      merged.misc.questLayerMode = defaults.map.misc.questLayerMode
+    }
     merged.general.menuOrder = merged?.general?.menuOrder
       ? merged.general.menuOrder.filter((x) =>
           defaults.map.general.menuOrder.includes(x),
@@ -262,18 +271,6 @@ const applyMutations = (config) => {
     }
   })
 
-  config.api.pvp.leagueObj = Object.fromEntries(
-    config.api.pvp.leagues.map((league) => [league.name, league.cp]),
-  )
-  const hasLittle = config.api.pvp.leagues.find(
-    (league) => league.name === 'little',
-  )
-  if (hasLittle) {
-    config.api.pvp.leagueObj.little = hasLittle.littleCupRules
-      ? 500
-      : { little: false, cap: 500 }
-  }
-
   const aliasObj = Object.fromEntries(
     config.authentication.aliases.map((alias) => [alias.name, alias.role]),
   )
@@ -315,6 +312,9 @@ const applyMutations = (config) => {
   config.authentication.strategies = config.authentication.strategies.map(
     (strategy) => ({
       ...strategy,
+      ...(strategy.type === 'discord'
+        ? { clientPrompt: strategy.clientPrompt ?? 'none' }
+        : {}),
       allowedGuilds: Array.isArray(strategy.allowedGuilds)
         ? strategy.allowedGuilds.flatMap(replaceAliases)
         : [],

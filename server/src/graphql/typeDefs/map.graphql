@@ -80,6 +80,7 @@ type Search {
   # battle_pokemon_evolution: Int
   battle_pokemon_alignment: Int
   battle_pokemon_bread_mode: Int
+  battle_start: Int
   battle_end: Int
 }
 
@@ -127,9 +128,11 @@ type SearchQuest {
   quest_bread_mode: Int
   quest_item_id: Int
   quest_reward_type: Int
+  quest_reward_amount: Int
   quest_shiny: Int
   mega_pokemon_id: Int
   mega_amount: Int
+  temp_evolution: Int
   stardust_amount: Int
   item_amount: Int
   candy_pokemon_id: Int

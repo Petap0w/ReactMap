@@ -17,6 +17,7 @@ import { formatDistance } from '@utils/formatDistance'
 import { getTimeUntil } from '@utils/getTimeUntil'
 import { useRelativeTimer } from '@hooks/useRelativeTime'
 import { getFormDisplay } from '@utils/getFormDisplay'
+import { setLongTimeout } from '@utils/setLongTimeout'
 
 import { OptionImageMemo } from './OptionImage'
 
@@ -92,15 +93,33 @@ const InvasionSubtitle = ({
   )
 }
 
-const Timer = ({ expireTime }) => {
-  const time = useRelativeTimer(expireTime || 0)
+const Timer = ({ expireTime, startTime = 0 }) => {
+  const [target, setTarget] = React.useState(() =>
+    startTime > Math.floor(Date.now() / 1000) ? startTime : expireTime,
+  )
+
+  React.useEffect(() => {
+    const now = Math.floor(Date.now() / 1000)
+    if (startTime > now) {
+      setTarget(startTime)
+      return setLongTimeout(
+        () => setTarget(expireTime),
+        Math.max(startTime * 1000 - Date.now(), 0),
+      )
+    }
+
+    setTarget(expireTime)
+    return undefined
+  }, [expireTime, startTime])
+
+  const time = useRelativeTimer(target || 0)
   return time
 }
 
 /** @type {import('@mui/material').AutocompleteProps['renderOption']} */
 export const renderOption = ({ key, ...props }, option) => {
   const { searchTab } = useStorage.getState()
-  const { questMessage } = useMemory.getState().config.misc
+  const { questLayerMode, questMessage } = useMemory.getState().config.misc
   const pokemonFormLabel =
     searchTab === 'pokemon'
       ? getFormDisplay(option.pokemon_id, option.form, option.costume)
@@ -159,7 +178,7 @@ export const renderOption = ({ key, ...props }, option) => {
       <ListItemText
         primary={formatDistance(option.distance)}
         secondary={
-          searchTab === 'quests' ? (
+          searchTab === 'quests' && questLayerMode === 'dual' ? (
             questMessage || t(`ar_quest_${!!option.with_ar}`).toString()
           ) : searchTab === 'invasions' ? (
             <Timer expireTime={option.incident_expire_timestamp} />
@@ -170,7 +189,10 @@ export const renderOption = ({ key, ...props }, option) => {
           ) : searchTab === 'pokemon' ? (
             <Timer expireTime={option.expire_timestamp} />
           ) : searchTab === 'stations' ? (
-            <Timer expireTime={option.battle_end} />
+            <Timer
+              expireTime={option.battle_end}
+              startTime={option.battle_start}
+            />
           ) : (
             ''
           )

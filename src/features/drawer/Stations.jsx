@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { useDeepStore, useStorage } from '@store/useStorage'
 import { useGetAvailable } from '@hooks/useGetAvailable'
 import { FCSelect } from '@components/inputs/FCSelect'
+import { BoolToggle } from '@components/inputs/BoolToggle'
 
 import { CollapsibleItem } from './components/CollapsibleItem'
 import { SelectorListMemo } from './components/SelectorList'
@@ -84,11 +85,24 @@ function StationsQuickSelect() {
   )
 }
 
-export function StationsDrawer() {
+/** @param {{ subItem: 'allStations' | 'maxBattles' }} props */
+export function StationsDrawer({ subItem }) {
+  const enabled = useStorage((s) =>
+    subItem === 'allStations'
+      ? !!s.filters?.stations?.allStations
+      : !!s.filters?.stations?.maxBattles && !s.filters?.stations?.allStations,
+  )
+
   return (
     <>
-      <StationLevels />
-      <StationsQuickSelect />
+      {subItem === 'maxBattles' && <StationLevels />}
+      <CollapsibleItem open={enabled}>
+        <BoolToggle
+          field="filters.stations.includeUpcoming"
+          label="include_upcoming"
+        />
+      </CollapsibleItem>
+      {subItem === 'maxBattles' && <StationsQuickSelect />}
     </>
   )
 }

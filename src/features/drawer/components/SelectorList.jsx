@@ -21,11 +21,19 @@ import { useMemory } from '@store/useMemory'
 import { useLayoutStore } from '@store/useLayoutStore'
 import { useDeepStore, useStorage } from '@store/useStorage'
 import { useGetAvailable } from '@hooks/useGetAvailable'
+import { getAmbiguousForms, hasAmbiguousForm } from '@utils/getAmbiguousForms'
+import { matchesFilterSelection } from '@utils/filterSelection'
 import { VirtualGrid } from '@components/virtual/VirtualGrid'
 import { TabPanel } from '@components/TabPanel'
 import { BoolToggle } from '@components/inputs/BoolToggle'
 import { GenericSearchMemo } from '@components/inputs/GenericSearch'
 import { StandardItem } from '@components/virtual/StandardItem'
+
+import {
+  getDrawerGridState,
+  setDrawerGridState,
+  useDrawerScrollMemory,
+} from '../hooks/useScrollMemory'
 
 /**
  * @template {keyof import('@rm/types').Available} T
@@ -36,18 +44,32 @@ import { StandardItem } from '@components/virtual/StandardItem'
  *  children?: React.ReactNode,
  *  label?: string
  *  height?: React.CSSProperties['height'],
+ *  scrollKey?: string,
+ *  visible?: boolean,
  * }} SelectorListProps
  * @param {SelectorListProps<keyof import('@rm/types').Available>} props
  * @returns
  */
-function SelectorList({ category, subCategory, label, height = 400 }) {
+function SelectorList({
+  category,
+  subCategory,
+  label,
+  height = 400,
+  scrollKey,
+  visible = true,
+}) {
   const searchKey = `${category}${
     subCategory ? capitalize(subCategory) : ''
   }QuickSelect`
+  const listScrollKey =
+    scrollKey ||
+    `selector:${category}:${subCategory || 'default'}:${label || 'default'}`
+  const drawer = useLayoutStore((s) => s.drawer)
   const { available } = useGetAvailable(category)
   const { t: tId } = useTranslateById({
     quest: subCategory === 'pokemon',
     omitFormSuffix: true,
+    showDefaultForms: subCategory === 'rocketPokemon',
   })
   const { t } = useTranslation()
   const allFilters = useMemory((s) => s.filters[category]?.filter)
@@ -61,51 +83,26 @@ function SelectorList({ category, subCategory, label, height = 400 }) {
   const search = useStorage((s) => s.searches[searchKey] || '')
   const disableGutters = !['pokemon', 'tappables'].includes(category)
 
-  const translated = React.useMemo(
-    () =>
-      (onlyShowAvailable ? available : Object.keys(allFilters))
-        .filter((key) => {
-          if (key === 'global') return false
-          switch (subCategory) {
-            case 'raids':
-              return key.startsWith('e')
-            case 'lures':
-              return key.startsWith('l')
-            case 'invasions':
-              return key.startsWith('i')
-            case 'quests':
-              return (
-                key.startsWith('q') ||
-                key.startsWith('m') ||
-                key.startsWith('x') ||
-                key.startsWith('c') ||
-                key.startsWith('d') ||
-                key.startsWith('p')
-              )
-            case 'showcase':
-              return (
-                key.startsWith('f') ||
-                key.startsWith('h') ||
-                key.startsWith('b')
-              )
-            case 'rocketPokemon':
-              return key.startsWith('a')
-            case 'pokemon':
-              return Number.isInteger(Number(key.charAt(0)))
-            default:
-              switch (category) {
-                case 'gyms':
-                  return key.startsWith('t')
-                case 'tappables':
-                  return key.startsWith('q') && key !== 'q0'
-                default:
-                  return Number.isInteger(Number(key.charAt(0)))
-              }
-          }
-        })
-        .map((id) => ({ id, name: tId(id).toLowerCase() })),
-    [onlyShowAvailable ? available : allFilters, tId, category, subCategory],
-  )
+  const { translated, ambiguousForms } = React.useMemo(() => {
+    const ids = (
+      onlyShowAvailable ? available : Object.keys(allFilters)
+    ).filter((key) => matchesFilterSelection(category, key, subCategory))
+    // two identical looking entries (e.g. Litleo Unset + Normal) must show
+    // their form to be told apart, but only for as long as both are around
+    const ambiguous = getAmbiguousForms(ids)
+    return {
+      ambiguousForms: ambiguous,
+      translated: ids.map((id) => ({
+        id,
+        name: tId(id, {
+          quest: subCategory === 'pokemon',
+          omitFormSuffix: true,
+          showDefaultForms:
+            subCategory === 'rocketPokemon' || hasAmbiguousForm(ambiguous, id),
+        }).toLowerCase(),
+      })),
+    }
+  }, [onlyShowAvailable ? available : allFilters, tId, category, subCategory])
 
   const items = React.useMemo(() => {
     const lowerCase = search.toLowerCase()
@@ -114,21 +111,59 @@ function SelectorList({ category, subCategory, label, height = 400 }) {
       .map((item) => item.id)
   }, [translated, search])
 
+  // VirtuosoGrid hides all tiles while it restores a snapshot's scrollTop, and
+  // in production builds that restore can stay stuck (blank grid), so the grid
+  // only gets the measured sizes and useDrawerScrollMemory restores the offset
+  const restoreStateFrom = React.useMemo(() => {
+    const state = getDrawerGridState(listScrollKey)
+    return state && { ...state, scrollTop: 0 }
+  }, [listScrollKey])
+  const shouldPersistGridState = drawer && visible
+  const scrollMemory = useDrawerScrollMemory(
+    listScrollKey,
+    shouldPersistGridState,
+  )
+
+  const handleStateChanged = React.useCallback(
+    (state) => {
+      if (
+        !shouldPersistGridState ||
+        !state.viewport.height ||
+        !state.viewport.width ||
+        !state.item.height ||
+        !state.item.width
+      ) {
+        return
+      }
+      setDrawerGridState(listScrollKey, state)
+    },
+    [listScrollKey, shouldPersistGridState],
+  )
+
   /** @param {'enable' | 'disable' | 'advanced'} action */
   const setAll = (action) => {
     const keys = new Set(items.map((item) => item))
+    const enabled = action !== 'disable'
+    const all = action === 'enable'
     useStorage.setState((prev) => ({
       filters: {
         ...prev.filters,
         [category]: {
           ...prev.filters[category],
+          ...(search
+            ? {}
+            : {
+                selectionDefaults: {
+                  ...prev.filters[category].selectionDefaults,
+                  [subCategory || 'default']: enabled,
+                },
+              }),
           filter: Object.fromEntries(
             Object.entries(prev.filters[category].filter).map(
-              ([key, value]) => {
-                const enabled = action !== 'disable'
-                const all = action === 'enable'
-                return [key, keys.has(key) ? { ...value, enabled, all } : value]
-              },
+              ([key, value]) => [
+                key,
+                keys.has(key) ? { ...value, enabled, all } : value,
+              ],
             ),
           ),
         },
@@ -194,8 +229,20 @@ function SelectorList({ category, subCategory, label, height = 400 }) {
             : height
         }
       >
-        <VirtualGrid data={items} xs={4}>
-          {(_, key) => <StandardItem id={key} category={category} />}
+        <VirtualGrid
+          data={items}
+          xs={4}
+          scrollerRef={scrollMemory.ref}
+          restoreStateFrom={restoreStateFrom}
+          stateChanged={handleStateChanged}
+        >
+          {(_, key) => (
+            <StandardItem
+              id={key}
+              category={category}
+              ambiguousForms={ambiguousForms}
+            />
+          )}
         </VirtualGrid>
       </Box>
     </List>
@@ -208,13 +255,16 @@ export const SelectorListMemo = React.memo(
     prev.category === next.category &&
     prev.subCategory === next.subCategory &&
     prev.label === next.label &&
-    prev.height === next.height,
+    prev.height === next.height &&
+    prev.scrollKey === next.scrollKey &&
+    prev.visible === next.visible,
 )
 
 /** @param {{ children: React.ReactElement[], tabKey: string }} props */
 export function MultiSelectorList({ children, tabKey }) {
   const { t } = useTranslation()
   const [openTab, setOpenTab] = useDeepStore(`tabs.${tabKey}`, 0)
+  const visibleChildren = children.filter(Boolean)
 
   /** @type {import('@mui/material').TabsProps['onChange']} */
   const handleTabChange = React.useCallback(
@@ -226,14 +276,14 @@ export function MultiSelectorList({ children, tabKey }) {
     <Box pt={2}>
       <AppBar position="static">
         <Tabs value={openTab} onChange={handleTabChange}>
-          {children.map((child) => (
+          {visibleChildren.map((child) => (
             <Tab key={child.key} label={t(child.key)} />
           ))}
         </Tabs>
       </AppBar>
-      {children.filter(Boolean).map((child, index) => (
+      {visibleChildren.map((child, index) => (
         <TabPanel value={openTab} index={index} key={child.key}>
-          {child}
+          {React.cloneElement(child, { visible: openTab === index })}
         </TabPanel>
       ))}
     </Box>

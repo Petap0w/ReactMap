@@ -3,7 +3,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { setUser } from '@sentry/react'
-import { Navigate } from 'react-router-dom'
+import { Navigate } from 'react-router'
 
 import { useMemory } from '@store/useMemory'
 import { useStorage } from '@store/useStorage'
@@ -110,6 +110,7 @@ export function Config({ children }) {
           loggedIn: !!data.user?.loggedIn,
           perms: data.user ? data.user.perms : {},
           methods: data.authentication.methods || [],
+          telegramOAuth: !!data.authentication.telegramOAuth,
           username: data.user?.username || '',
           data: data.user?.data
             ? typeof data.user?.data === 'string'

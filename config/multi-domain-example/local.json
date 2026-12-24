@@ -3,10 +3,7 @@
   "port": 8080,
   "api": {
     "reactMapSecret": "very-secure-secret",
-    "maxSessions": 5,
-    "pvp": {
-      "reactMapHandlesPvp": false
-    }
+    "maxSessions": 5
   },
   "map": {
     "general": {
@@ -82,7 +79,8 @@
         "redirectUri": "http://localhost:8080/auth/discord/callback",
         "allowedGuilds": [],
         "blockedGuilds": [],
-        "allowedUsers": []
+        "allowedUsers": [],
+        "clientPrompt": "none"
       }
     ],
     "alwaysEnabledPerms": ["map"],

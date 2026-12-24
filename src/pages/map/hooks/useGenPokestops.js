@@ -2,6 +2,7 @@
 import { useMemory } from '@store/useMemory'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
+import { getShowcaseBuddyFilterLabelKey } from '@utils/showcaseFocus'
 
 export function useGenPokestops() {
   const { t } = useTranslation()
@@ -85,6 +86,18 @@ export function useGenPokestops() {
               ).toLowerCase()} ${name.toLowerCase()}`
             }
             break
+          case 'y':
+            if (tempObj.showcase) {
+              const name = t(getShowcaseBuddyFilterLabelKey(id))
+              tempObj.showcase[id] = {
+                name,
+                perms: ['eventStops'],
+              }
+              tempObj.showcase[id].searchMeta = `${t(
+                'showcase',
+              ).toLowerCase()} ${name.toLowerCase()}`
+            }
+            break
           case 'd':
             if (tempObj.quest_reward_3) {
               tempObj.quest_reward_3[id] = {
@@ -98,10 +111,12 @@ export function useGenPokestops() {
             break
           case 'm':
             {
-              const monId = id && id.slice(1).split('-')[0]
+              const [monId, amount, tempEvolution] = id.slice(1).split('-', 3)
               if (tempObj.quest_reward_12 && pokemon[monId]) {
                 tempObj.quest_reward_12[id] = {
-                  name: `${t(`poke_${monId}`)} x${id.split('-')[1]}`,
+                  name: `${
+                    tempEvolution ? `${t(`evo_${tempEvolution}`)} ` : ''
+                  }${t(`poke_${monId}`)} x${amount}`,
                   perms: ['quests'],
                   genId: `generation_${pokemon[monId].genId}`,
                   formTypes: pokemon[monId].types.map((x) => `poke_type_${x}`),

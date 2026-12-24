@@ -10,6 +10,7 @@ import { setDeep } from '@utils/setDeep'
 /**
  * @typedef {{
  *   darkMode: boolean,
+ *   enhancedGraphics: boolean,
  *   location: [number, number],
  *   popups: Record<string, boolean>,
  *   zoom: number,
@@ -39,7 +40,7 @@ import { setDeep } from '@utils/setDeep'
  *   tutorial: boolean,
  *   searchTab: string,
  *   search: string,
- *   filters: Partial<import('@rm/types').AllFilters>,
+ *   filters: Partial<import('@utils/filterSelection').StoredFilters>,
  *   icons: Record<string, string>
  *   audio: Record<string, string>
  *   userSettings: Partial<ReturnType<import('server/src/ui/clientOptions')['clientOptions']>['clientValues']>
@@ -61,6 +62,7 @@ export const useStorage = create(
   persist(
     (set, get) => ({
       darkMode: !!window?.matchMedia('(prefers-color-scheme: dark)').matches,
+      enhancedGraphics: true,
       location: [
         CONFIG.map.general.startLat || 0,
         CONFIG.map.general.startLon || 0,

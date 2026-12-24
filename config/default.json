@@ -18,6 +18,7 @@
     "enableHelmet": false,
     "showSchemasInConfigApi": false,
     "showStrategiesInConfigApi": false,
+    "hideEncounterIds": true,
     "maxSessions": 5,
     "sessionCheckIntervalMs": 900000,
     "cookieAgeDays": 7,
@@ -59,6 +60,7 @@
       "historicalRarity": 6,
       "stations": 0.05
     },
+    "availableRefreshSeconds": 60,
     "queryOnSessionInit": {
       "pokemon": false,
       "quests": false,
@@ -109,13 +111,7 @@
           "cp": 2500
         }
       ],
-      "levels": [50, 51],
-      "reactMapHandlesPvp": false,
-      "minCp": {
-        "little": 400,
-        "great": 1400,
-        "ultra": 2400
-      }
+      "levels": [50, 51]
     },
     "portalUpdateLimit": 30,
     "weatherCellLimit": 3,
@@ -216,8 +212,8 @@
         "name": "Halloween",
         "enabled": true,
         "images": [
-          "https://upload.wikimedia.org/wikipedia/commons/thumb/d/dc/Fluent_Emoji_flat_1f383.svg/640px-Fluent_Emoji_flat_1f383.svg.png",
-          "https://upload.wikimedia.org/wikipedia/commons/thumb/f/fc/Ghost.svg/640px-Ghost.svg.png"
+          "https://upload.wikimedia.org/wikipedia/commons/thumb/d/dc/Fluent_Emoji_flat_1f383.svg/120px-Fluent_Emoji_flat_1f383.svg.png",
+          "https://upload.wikimedia.org/wikipedia/commons/thumb/f/fc/Ghost.svg/120px-Ghost.svg.png"
         ],
         "imageScale": 2,
         "startDay": 29,
@@ -251,8 +247,9 @@
       "fetchLatestInvasions": true,
       "invasionCacheHrs": 1,
       "fallbackRocketPokemonFiltering": true,
-      "masterfileCacheHrs": 6,
+      "masterfileCacheHrs": 12,
       "webhookCacheHrs": 1,
+      "questLayerMode": "without_ar",
       "questMessage": "",
       "navigationControls": "react",
       "enableFloatingProfileButton": false,
@@ -378,10 +375,10 @@
       "interactionRanges": false,
       "lureRange": false,
       "customRange": 0,
-      "madQuestText": false,
       "hasQuestIndicator": true,
+      "invasionRewardMarker": true,
       "showArQuestDotBadge": false,
-      "showNoArQuestDotBadge": true,
+      "showNoArQuestDotBadge": false,
       "showArBadge": false,
       "enablePokestopPopupCoords": false,
       "invasionOpacity": true,
@@ -544,7 +541,6 @@
       "invasions": false,
       "allInvasions": true,
       "invasionPokemon": true,
-      "rewardTypes": false,
       "baseMegaEnergyAmounts": [],
       "stardust": {
         "min": 100,
@@ -561,7 +557,10 @@
     },
     "tappables": {
       "enabled": false,
-      "items": true
+      "items": true,
+      "megaEnergy": true,
+      "candy": true,
+      "xlCandy": true
     },
     "pokemon": {
       "enabled": false,
@@ -610,6 +609,7 @@
       "pokemon": false,
       "battleTier": "all",
       "battles": false,
+      "includeUpcoming": true,
       "gmaxStationed": false,
       "interactionRanges": false,
       "customRange": 0,
@@ -639,7 +639,7 @@
   },
   "scanner": {
     "backendConfig": {
-      "platform": "rdm/mad/dragonite/custom",
+      "platform": "rdm/dragonite/custom",
       "apiEndpoint": "http://ip:port/api/",
       "headers": [],
       "apiUsername": "username",
@@ -658,8 +658,6 @@
       "pokemon": false,
       "gmf": true,
       "scanNextInstance": "scanNext",
-      "scanNextDevice": "Device01",
-      "scanNextSleeptime": 5,
       "userCooldownSeconds": 0,
       "cooldownBypass": {
         "discordRoles": [],
@@ -751,6 +749,9 @@
         "eventLogGroupId": "",
         "enabled": false,
         "botToken": "",
+        "clientId": "",
+        "clientSecret": "",
+        "redirectUri": "http://localhost:8080/auth/telegram/callback",
         "groups": [],
         "trialPeriod": {
           "start": {
@@ -934,22 +935,10 @@
       "name": "auto"
     },
     {
-      "name": "Carto",
-      "attribution": "Map tiles by Carto, under CC BY 3.0. Data by  <a href='https://www.openstreetmap.org/'>OpenStreetMap</a>, under ODbL.",
-      "url": "https://{s}.basemaps.cartocdn.com/rastertiles/voyager_labels_under/{z}/{x}/{y}{r}.png",
-      "style": "light"
-    },
-    {
       "name": "OSM",
       "attribution": "Map data Â© <a href='https://www.openstreetmap.org'>OpenStreetMap</a> contributors",
       "url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
       "style": "light"
-    },
-    {
-      "name": "Dark Matter",
-      "attribution": "Â© <a href='https://www.openstreetmap.org/copyright'>OpenStreetMap</a> contributors Â© <a href='https://carto.com/attributions'>CARTO</a>",
-      "url": "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-      "style": "dark"
     },
     {
       "name": "Satellite",

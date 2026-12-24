@@ -4,8 +4,95 @@ import { divIcon } from 'leaflet'
 import { basicEqualFn, useMemory } from '@store/useMemory'
 import { useStorage } from '@store/useStorage'
 import { useOpacity } from '@hooks/useOpacity'
+import { getRewardInfo } from '@utils/getRewardInfo'
 import { INCIDENT_DISPLAY_TYPES } from './incidentPriority'
 import { resolveShowcaseEventIcon } from './resolveShowcaseEventIcon'
+import {
+  getEnabledRocketPokemonFilterKeys,
+  getInvasionFilterGruntTypes,
+  getRocketPokemonFilterKey,
+  isInvasionFilterEnabled,
+  isRocketPokemonFilterExcluded,
+} from './rocketPokemonFiltering'
+
+const INVASION_REWARD_SLOTS = [
+  {
+    flag: 'firstReward',
+    id: 'slot_1_pokemon_id',
+    form: 'slot_1_form',
+    encounters: 'first',
+  },
+  {
+    flag: 'secondReward',
+    id: 'slot_2_pokemon_id',
+    form: 'slot_2_form',
+    encounters: 'second',
+  },
+  {
+    flag: 'thirdReward',
+    id: 'slot_3_pokemon_id',
+    form: 'slot_3_form',
+    encounters: 'third',
+  },
+]
+
+/**
+ * @param {import('@rm/types').Invasion} invasion
+ * @param {import('@rm/masterfile').Invasion | undefined} gruntData
+ * @returns {{ id: number, form?: number }[]}
+ */
+function getInvasionRewardCandidates(invasion, gruntData) {
+  if (!invasion.confirmed && Number(invasion.grunt_type) === 44) return []
+
+  const candidates = new Map()
+  const addCandidate = (id, form) => {
+    const pokemonId = Number(id)
+    if (!pokemonId) return
+    const hasForm = form !== null && form !== undefined && form !== ''
+    const numericForm = Number(form)
+    const formId =
+      hasForm && Number.isFinite(numericForm) && numericForm >= 0
+        ? numericForm
+        : undefined
+    candidates.set(getRocketPokemonFilterKey(pokemonId, formId), {
+      id: pokemonId,
+      form: formId,
+    })
+  }
+  INVASION_REWARD_SLOTS.forEach((slot) => {
+    if (!gruntData?.[slot.flag]) return
+    if (invasion.confirmed && Number(invasion[slot.id])) {
+      addCandidate(invasion[slot.id], invasion[slot.form])
+    } else {
+      gruntData.encounters?.[slot.encounters]?.forEach((encounter) => {
+        addCandidate(encounter.id, encounter.form)
+      })
+    }
+  })
+
+  // Keep candidates from different reward positions distinct. An exact form
+  // observed in one slot is not evidence for an unknown form in another.
+  return [...candidates.values()]
+}
+
+/**
+ * @param {{ id: number, form?: number }} candidate
+ * @param {import('@rm/types').AllFilters['pokestops']['filter']} filters
+ * @param {import('@store/useMemory').UseMemory['Icons']} Icons
+ * @param {'invasion' | 'reward'} sizeCategory
+ * @returns {number}
+ */
+function getInvasionRewardSize(candidate, filters, Icons, sizeCategory) {
+  return getEnabledRocketPokemonFilterKeys(
+    candidate.id,
+    candidate.form,
+    filters,
+  ).reduce(
+    (size, key) =>
+      Math.max(size, Icons.getSize(sizeCategory, filters[key].size)),
+    0,
+  )
+}
 
 /**
  *
@@ -51,24 +138,30 @@ export function usePokestopMarker({
     )
 
   const getOpacity = useOpacity('pokestops', 'invasion')
+  const hasDualQuestLayer = useMemory(
+    (s) => s.config.misc.questLayerMode === 'dual',
+  )
   const [
     showArBadge,
     showArQuestDotBadge,
     showNoArQuestDotBadge,
+    showInvasionRewardMarker,
     baseIcon,
     baseSize,
   ] = useStorage((s) => {
     const { filters, userSettings } = s
     const pokestops = userSettings.pokestops || {}
+    const showAr = hasDualQuestLayer && pokestops.showArBadge
     return [
-      pokestops.showArBadge,
-      pokestops.showArQuestDotBadge ?? false,
-      pokestops.showNoArQuestDotBadge ?? true,
+      showAr,
+      hasDualQuestLayer && (pokestops.showArQuestDotBadge ?? false),
+      hasDualQuestLayer && (pokestops.showNoArQuestDotBadge ?? false),
+      !!pokestops.invasionRewardMarker,
       Icons.getPokestops(
         hasLure ? lure_id : 0,
         hasVisibleInvasion,
         hasQuest && pokestops.hasQuestIndicator,
-        ar_scan_eligible && (pokestops.showArBadge || !!power_up_level),
+        ar_scan_eligible && (showAr || !!power_up_level),
         power_up_level,
         baseIncidentDisplay,
       ),
@@ -81,6 +174,14 @@ export function usePokestopMarker({
     ]
   }, basicEqualFn)
   const filters = useStorage((s) => s.filters.pokestops.filter)
+  const [excludeGrunts, excludeLeaders] = useStorage(
+    (s) => [
+      !!s.filters.pokestops.excludeGrunts,
+      !!s.filters.pokestops.excludeLeaders,
+    ],
+    basicEqualFn,
+  )
+  const invasionExclusions = { excludeGrunts, excludeLeaders }
 
   const [invasionMod, pokestopMod, rewardMod, eventMod] = Icons.getModifiers(
     'invasion',
@@ -103,19 +204,60 @@ export function usePokestopMarker({
   if (hasVisibleInvasion) {
     markerInvasions.forEach((invasion) => {
       if (invasion.grunt_type) {
+        const gruntData = masterfile.invasions[invasion.grunt_type]
+        const rewardCandidates = getInvasionRewardCandidates(
+          invasion,
+          gruntData,
+        )
+        // Missing, unset, and default forms share the species' default marker.
+        // Keep the original candidates for form-sensitive filter sizing below.
+        const markerRewards = new Map(
+          rewardCandidates.map(({ id, form }) => {
+            const markerForm = form || masterfile.pokemon[id]?.defaultFormId
+            return [
+              getRocketPokemonFilterKey(id, markerForm),
+              { id, form: markerForm },
+            ]
+          }),
+        )
+        const [markerReward] = markerRewards.values()
+        const showRewardMarker =
+          showInvasionRewardMarker && markerRewards.size === 1
+        const invasionSizeCategory = showRewardMarker ? 'reward' : 'invasion'
+        const invasionIcon = showRewardMarker
+          ? Icons.getPokemon(markerReward.id, markerReward.form, 0, 0, 0, 1)
+          : Icons.getInvasions(invasion.grunt_type, invasion.confirmed)
+
         invasionIcons.unshift({
-          icon: Icons.getInvasions(invasion.grunt_type, invasion.confirmed),
+          icon: invasionIcon,
           opacity: getOpacity(invasion.incident_expire_timestamp),
         })
 
-        // Get base invasion type icon size
-        const invasionTypeSize = Icons.getSize(
-          'invasion',
-          filters[`i${invasion.grunt_type}`]?.size,
+        // Get base invasion type icon size. An unconfirmed Giovanni may be a
+        // Decoy, so it takes the biggest size among its enabled filters.
+        const enabledTypeSizes = getInvasionFilterGruntTypes(
+          invasion.grunt_type,
+          invasion.confirmed,
         )
+          .filter((gruntType) =>
+            isInvasionFilterEnabled(
+              gruntType,
+              filters,
+              invasionExclusions,
+              masterfile.invasions,
+            ),
+          )
+          .map((gruntType) =>
+            Icons.getSize(invasionSizeCategory, filters[`i${gruntType}`].size),
+          )
+        const invasionTypeSize = enabledTypeSizes.length
+          ? Math.max(...enabledTypeSizes)
+          : Icons.getSize(
+              invasionSizeCategory,
+              filters[`i${invasion.grunt_type}`]?.size,
+            )
 
-        // Exclude leaders and Giovanni (grunt_type 41-44) from size calculation
-        if (invasion.grunt_type >= 41 && invasion.grunt_type <= 44) {
+        if (isRocketPokemonFilterExcluded(invasion.grunt_type)) {
           invasionSizes.unshift(invasionTypeSize)
         } else {
           // Calculate potential reward icon sizes
@@ -126,131 +268,17 @@ export function usePokestopMarker({
             maxRewardSize = Math.max(maxRewardSize, invasionTypeSize)
           }
 
-          const gruntData = masterfile.invasions[invasion.grunt_type]
-          if (invasion.confirmed) {
-            // If invasion has confirmed lineup from DB, use those specific rewards
-            // Only check Pokemon that are actually rewards based on grunt data
-            if (gruntData?.firstReward && invasion.slot_1_pokemon_id) {
-              const pokemonKey = `a${invasion.slot_1_pokemon_id}-${invasion.slot_1_form || 0}`
-              const pokemonKeySimple = `a${invasion.slot_1_pokemon_id}`
-
-              // Only consider this Pokemon's size if it's enabled in filters
-              if (
-                filters[pokemonKey]?.enabled ||
-                filters[pokemonKeySimple]?.enabled
-              ) {
-                const rewardSize =
-                  Icons.getSize('invasion', filters[pokemonKey]?.size) ||
-                  Icons.getSize('invasion', filters[pokemonKeySimple]?.size) ||
-                  Icons.getSize('invasion')
-                maxRewardSize = Math.max(maxRewardSize, rewardSize)
-              }
-            }
-
-            if (gruntData?.secondReward && invasion.slot_2_pokemon_id) {
-              const pokemonKey = `a${invasion.slot_2_pokemon_id}-${invasion.slot_2_form || 0}`
-              const pokemonKeySimple = `a${invasion.slot_2_pokemon_id}`
-
-              // Only consider this Pokemon's size if it's enabled in filters
-              if (
-                filters[pokemonKey]?.enabled ||
-                filters[pokemonKeySimple]?.enabled
-              ) {
-                const rewardSize =
-                  Icons.getSize('invasion', filters[pokemonKey]?.size) ||
-                  Icons.getSize('invasion', filters[pokemonKeySimple]?.size) ||
-                  Icons.getSize('invasion')
-                maxRewardSize = Math.max(maxRewardSize, rewardSize)
-              }
-            }
-
-            if (gruntData?.thirdReward && invasion.slot_3_pokemon_id) {
-              const pokemonKey = `a${invasion.slot_3_pokemon_id}-${invasion.slot_3_form || 0}`
-              const pokemonKeySimple = `a${invasion.slot_3_pokemon_id}`
-
-              // Only consider this Pokemon's size if it's enabled in filters
-              if (
-                filters[pokemonKey]?.enabled ||
-                filters[pokemonKeySimple]?.enabled
-              ) {
-                const rewardSize =
-                  Icons.getSize('invasion', filters[pokemonKey]?.size) ||
-                  Icons.getSize('invasion', filters[pokemonKeySimple]?.size) ||
-                  Icons.getSize('invasion')
-                maxRewardSize = Math.max(maxRewardSize, rewardSize)
-              }
-            }
-          } else if (gruntData?.encounters) {
-            // If no confirmed lineup, use all potential rewards from masterfile
-            // Check first encounter rewards if firstReward is true
-            if (gruntData.firstReward && gruntData.encounters.first) {
-              gruntData.encounters.first.forEach((encounter) => {
-                const pokemonKey = `a${encounter.id}-${encounter.form || 0}`
-                const pokemonKeySimple = `a${encounter.id}`
-
-                // Only consider this Pokemon's size if it's enabled in filters
-                if (
-                  filters[pokemonKey]?.enabled ||
-                  filters[pokemonKeySimple]?.enabled
-                ) {
-                  const rewardSize =
-                    Icons.getSize('invasion', filters[pokemonKey]?.size) ||
-                    Icons.getSize(
-                      'invasion',
-                      filters[pokemonKeySimple]?.size,
-                    ) ||
-                    Icons.getSize('invasion')
-                  maxRewardSize = Math.max(maxRewardSize, rewardSize)
-                }
-              })
-            }
-
-            // Check second encounter rewards if secondReward is true
-            if (gruntData.secondReward && gruntData.encounters.second) {
-              gruntData.encounters.second.forEach((encounter) => {
-                const pokemonKey = `a${encounter.id}-${encounter.form || 0}`
-                const pokemonKeySimple = `a${encounter.id}`
-
-                // Only consider this Pokemon's size if it's enabled in filters
-                if (
-                  filters[pokemonKey]?.enabled ||
-                  filters[pokemonKeySimple]?.enabled
-                ) {
-                  const rewardSize =
-                    Icons.getSize('invasion', filters[pokemonKey]?.size) ||
-                    Icons.getSize(
-                      'invasion',
-                      filters[pokemonKeySimple]?.size,
-                    ) ||
-                    Icons.getSize('invasion')
-                  maxRewardSize = Math.max(maxRewardSize, rewardSize)
-                }
-              })
-            }
-
-            // Check third encounter rewards if thirdReward is true
-            if (gruntData.thirdReward && gruntData.encounters.third) {
-              gruntData.encounters.third.forEach((encounter) => {
-                const pokemonKey = `a${encounter.id}-${encounter.form || 0}`
-                const pokemonKeySimple = `a${encounter.id}`
-
-                // Only consider this Pokemon's size if it's enabled in filters
-                if (
-                  filters[pokemonKey]?.enabled ||
-                  filters[pokemonKeySimple]?.enabled
-                ) {
-                  const rewardSize =
-                    Icons.getSize('invasion', filters[pokemonKey]?.size) ||
-                    Icons.getSize(
-                      'invasion',
-                      filters[pokemonKeySimple]?.size,
-                    ) ||
-                    Icons.getSize('invasion')
-                  maxRewardSize = Math.max(maxRewardSize, rewardSize)
-                }
-              })
-            }
-          }
+          rewardCandidates.forEach((candidate) => {
+            maxRewardSize = Math.max(
+              maxRewardSize,
+              getInvasionRewardSize(
+                candidate,
+                filters,
+                Icons,
+                invasionSizeCategory,
+              ),
+            )
+          })
 
           // Use the maximum size found, or default invasion size if none are enabled
           const finalInvasionSize =
@@ -267,107 +295,17 @@ export function usePokestopMarker({
 
   if (hasQuest && !(hasVisibleInvasion && invasionMod?.removeQuest)) {
     quests.forEach((quest) => {
-      const {
-        quest_item_id,
-        item_amount,
-        xp_amount,
-        stardust_amount,
-        candy_pokemon_id,
-        candy_amount,
-        xl_candy_pokemon_id,
-        xl_candy_amount,
-        mega_pokemon_id,
-        mega_amount,
-        quest_reward_type,
-        quest_pokemon_id,
-        quest_form_id,
-        quest_gender_id,
-        quest_costume_id,
-        quest_shiny,
-        quest_bread_mode = 0,
-        quest_background,
-        with_ar = true,
-        key,
-      } = quest
+      const { quest_reward_type, quest_background, with_ar = true, key } = quest
       const showQuestDot = with_ar ? showArQuestDotBadge : showNoArQuestDotBadge
-      let questIcon = { url: Icons.getRewards(quest_reward_type) }
-      switch (quest_reward_type) {
-        case 1:
-          questIcon = {
-            url: Icons.getRewards(quest_reward_type, xp_amount),
-            amount: xp_amount,
-          }
-          break
-        case 2:
-          questIcon = {
-            url: Icons.getRewards(
-              quest_reward_type,
-              quest_item_id,
-              item_amount,
-            ),
-            amount: item_amount > 1 && item_amount,
-          }
-          break
-        case 3:
-          questIcon = {
-            url: Icons.getRewards(quest_reward_type, stardust_amount),
-            amount: stardust_amount,
-          }
-          break
-        case 4:
-          questIcon = {
-            url: Icons.getRewards(
-              quest_reward_type,
-              candy_pokemon_id,
-              candy_amount,
-            ),
-            amount: candy_amount,
-          }
-          break
-        case 7:
-          questIcon = {
-            url: Icons.getPokemon(
-              quest_pokemon_id,
-              quest_form_id,
-              0,
-              quest_gender_id,
-              quest_costume_id,
-              0,
-              !!quest_shiny,
-              quest_bread_mode,
-            ),
-            backgroundUrl:
-              quest_reward_type === 7
-                ? Icons.getBackground(quest_background)
-                : '',
-          }
-          break
-        case 9:
-          questIcon = {
-            url: Icons.getRewards(
-              quest_reward_type,
-              xl_candy_pokemon_id,
-              xl_candy_amount,
-            ),
-            amount: xl_candy_amount,
-          }
-          break
-        case 12:
-          questIcon = {
-            url: Icons.getRewards(
-              quest_reward_type,
-              mega_pokemon_id,
-              mega_amount,
-            ),
-            amount: mega_amount,
-          }
-          break
-        default:
-          break
-      }
+      const { src: url, amount } = getRewardInfo(quest, {
+        preferAmountIcon: true,
+      })
       questIcons.unshift({
-        ...questIcon,
-        rewardType: quest_reward_type,
+        url,
+        amount,
+        backgroundUrl:
+          quest_reward_type === 7 ? Icons.getBackground(quest_background) : '',
+        rewardType: quest_reward_type === 20 ? 12 : quest_reward_type,
         questDotColor: showQuestDot ? (with_ar ? '#1e88e5' : '#9e9e9e') : '',
       })
       questSizes.unshift(Icons.getSize('reward', filters[key]?.size))
@@ -467,14 +405,8 @@ export function usePokestopMarker({
 
   const stackMarkup = stackItems
     .map((item) => {
-      const showAmount =
-        item.type === 'quest' && item.amount
-          ? item.url.includes('stardust') || item.url.includes('experience')
-            ? item.url.includes('/0.')
-            : !item.url.includes('_a')
-          : false
       const amountHtml =
-        showAmount && item.amount
+        item.type === 'quest' && item.amount
           ? `
                 <span class="pokestop-marker__amount">
                   x${item.amount}

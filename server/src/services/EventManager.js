@@ -5,9 +5,11 @@ const { default: fetch } = require('node-fetch')
 
 const config = require('@rm/config')
 const { Logger } = require('@rm/logger')
-const { generate, read } = require('@rm/masterfile')
+const { generate, load } = require('@rm/masterfile')
 
+const { setLongInterval } = require('../utils/setLongTimeout')
 const { PoracleAPI } = require('./Poracle')
+const { refreshPokemonData } = require('./PokemonData')
 const { getCache } = require('./cache')
 
 /**
@@ -15,13 +17,12 @@ const { getCache } = require('./cache')
  */
 
 class EventManager extends Logger {
+  /** @type {import('@rm/masterfile').Masterfile} */
+  masterfile
+
   constructor() {
     super('event')
-    /** @type {import("@rm/masterfile").Masterfile} */
-    this.masterfile = read()
-    /** @type {import("@rm/masterfile").Masterfile['invasions'] | {}} */
-    this.invasions =
-      'invasions' in this.masterfile ? this.masterfile.invasions : {}
+    this.setInvasions({})
 
     /** @type {{[key in keyof import('@rm/types').Available]: string[] }} */
     this.available = getCache('available.json', {
@@ -37,8 +38,15 @@ class EventManager extends Logger {
     this.uiconsBackup = {}
     this.uaudioBackup = {}
 
-    /** @type {Record<string, NodeJS.Timeout>} */
+    /** @type {Record<string, () => void>} */
     this.intervals = {}
+
+    /** @type {Partial<Record<keyof EventManager['available'], Promise<void>>>} in-flight setAvailable per category */
+    this.availablePending = {}
+    /** @type {Record<string, number | undefined>} last successful setAvailable per category */
+    this.availableUpdatedAt = {}
+    /** @type {Record<string, number | undefined>} monotonic refresh token per category; a stale in-flight refresh whose token is superseded must not commit */
+    this.availableGeneration = {}
 
     this.baseUrl =
       'https://raw.githubusercontent.com/WatWowMap/wwm-uicons-webp/main'
@@ -61,6 +69,27 @@ class EventManager extends Logger {
     this.authClients = {}
   }
 
+  async initialize() {
+    const masterfile = await load()
+    this.setInvasions(masterfile.invasions || {})
+    this.masterfile = masterfile
+  }
+
+  /** @param {import("@rm/masterfile").Masterfile['invasions'] | {}} invasions */
+  setInvasions(invasions) {
+    this.invasions = invasions
+    this.rocketGruntIDs = Object.keys(invasions)
+      .filter((key) => invasions[key].grunt === 'Grunt')
+      .map(Number)
+    this.rocketLeaderIDs = Object.keys(invasions)
+      .filter(
+        (key) =>
+          invasions[key].grunt === 'Executive' ||
+          invasions[key].grunt === 'Giovanni',
+      )
+      .map(Number)
+  }
+
   /**
    *
    * @param {keyof EventManager['available']} category
@@ -76,8 +105,66 @@ class EventManager extends Logger {
    * @param {import('../models').ScannerModelKeys} model
    * @param {import('./DbManager').DbManager} Db
    */
-  async setAvailable(category, model, Db) {
-    this.available[category] = await Db.getAvailable(model)
+  async setAvailable(category, model, Db, force = false) {
+    // Single-flight + TTL: session-init triggers (queryOnSessionInit) fire on
+    // EVERY page load and can stampede — on endpoint-backed sources each
+    // refresh walks Golbat's whole fort cache. Non-forced concurrent calls
+    // share one in-flight promise; repeats within the TTL are served by the
+    // last result (map markers never depend on this — only the filter drawer
+    // options — so the staleness cost is bounded and cosmetic).
+    //
+    // A forced refresh (scheduled interval, /api/v1/available, hot reload) must
+    // NOT adopt an in-flight non-forced promise: that promise may hold a
+    // superseded Db/cache generation and would never query the newly installed
+    // manager. It supersedes instead — bumping the generation so the older
+    // refresh bails before committing stale data (see #refreshAvailable).
+    const ttlMs = (config.getSafe('api.availableRefreshSeconds') || 60) * 1000
+    if (!force) {
+      if (this.availablePending[category]) {
+        return this.availablePending[category]
+      }
+      if (
+        this.availableUpdatedAt[category] &&
+        Date.now() - this.availableUpdatedAt[category] < ttlMs
+      ) {
+        return undefined
+      }
+    }
+    const generation = (this.availableGeneration[category] || 0) + 1
+    this.availableGeneration[category] = generation
+    const pending = this.#refreshAvailable(
+      category,
+      model,
+      Db,
+      generation,
+    ).finally(() => {
+      // Only clear the slot if a newer refresh hasn't already replaced it.
+      if (this.availablePending[category] === pending) {
+        delete this.availablePending[category]
+      }
+    })
+    this.availablePending[category] = pending
+    return pending
+  }
+
+  /**
+   * @param {keyof EventManager['available']} category
+   * @param {import('../models').ScannerModelKeys} model
+   * @param {import('./DbManager').DbManager} Db
+   * @param {number} generation refresh token; only commits if still current
+   */
+  async #refreshAvailable(category, model, Db, generation) {
+    const result = await Db.getAvailable(model)
+    // A newer refresh (typically a forced reload) started while this one was
+    // awaiting Golbat/SQL; it owns the current Db, so drop this superseded
+    // result rather than committing/TTL-stamping data from an old generation.
+    // This must precede applyAvailableMetadata below so the drawer AND the
+    // manager metadata (questConditions/rarity) commit as one gated snapshot.
+    if (this.availableGeneration[category] !== generation) return
+    // null = total source failure (getAvailable): retain the last-good drawer
+    // and conditions, and retry on the next call.
+    if (result == null) return
+    const { available } = result
 
     /** @param {string} key */
     const parseKey = (key) => {
@@ -89,7 +176,7 @@ class EventManager extends Logger {
       }
     }
 
-    this.available[category].sort((a, b) => {
+    available.sort((a, b) => {
       const keyA = parseKey(a)
       const keyB = parseKey(b)
 
@@ -114,7 +201,12 @@ class EventManager extends Logger {
 
       return 0
     })
+    this.available[category] = available
+    // Commit the manager metadata (questConditions/rarity) in the same gated
+    // step as the drawer, so a superseded refresh can overwrite neither.
+    Db.applyAvailableMetadata(result)
     this.addAvailable(category)
+    this.availableUpdatedAt[category] = Date.now()
   }
 
   /**
@@ -145,7 +237,7 @@ class EventManager extends Logger {
 
   clearIntervals() {
     this.log.info('clearing intervals')
-    Object.values(this.intervals).forEach((interval) => clearInterval(interval))
+    Object.values(this.intervals).forEach((cancelInterval) => cancelInterval())
     this.intervals = {}
   }
 
@@ -168,16 +260,15 @@ class EventManager extends Logger {
   /**
    *
    * @param {import('./DbManager').DbManager} Db
-   * @param {import('./PvpWrapper').PvpWrapper | null} Pvp
    */
-  startIntervals(Db, Pvp) {
+  startIntervals(Db) {
     this.clearIntervals()
     this.log.info('starting intervals')
 
     if (!config.getSafe('api.queryOnSessionInit.raids')) {
-      this.intervals.raidUpdate = setInterval(
+      this.intervals.raidUpdate = setLongInterval(
         async () => {
-          await this.setAvailable('gyms', 'Gym', Db)
+          await this.setAvailable('gyms', 'Gym', Db, true)
           await this.chatLog('event', {
             description: 'Refreshed available raids',
           })
@@ -186,9 +277,9 @@ class EventManager extends Logger {
       )
     }
     if (!config.getSafe('api.queryOnSessionInit.nests')) {
-      this.intervals.nestUpdate = setInterval(
+      this.intervals.nestUpdate = setLongInterval(
         async () => {
-          await this.setAvailable('nests', 'Nest', Db)
+          await this.setAvailable('nests', 'Nest', Db, true)
           await this.chatLog('event', {
             description: 'Refreshed available nests',
           })
@@ -197,9 +288,9 @@ class EventManager extends Logger {
       )
     }
     if (!config.getSafe('api.queryOnSessionInit.pokemon')) {
-      this.intervals.pokemonUpdate = setInterval(
+      this.intervals.pokemonUpdate = setLongInterval(
         async () => {
-          await this.setAvailable('pokemon', 'Pokemon', Db)
+          await this.setAvailable('pokemon', 'Pokemon', Db, true)
           await this.chatLog('event', {
             description: 'Refreshed available pokemon',
           })
@@ -208,9 +299,9 @@ class EventManager extends Logger {
       )
     }
     if (!config.getSafe('api.queryOnSessionInit.quests')) {
-      this.intervals.questUpdate = setInterval(
+      this.intervals.questUpdate = setLongInterval(
         async () => {
-          await this.setAvailable('pokestops', 'Pokestop', Db)
+          await this.setAvailable('pokestops', 'Pokestop', Db, true)
           await this.chatLog('event', {
             description: 'Refreshed available quests & invasions',
           })
@@ -219,9 +310,9 @@ class EventManager extends Logger {
       )
     }
     if (!config.getSafe('api.queryOnSessionInit.stations')) {
-      this.intervals.stationUpdate = setInterval(
+      this.intervals.stationUpdate = setLongInterval(
         async () => {
-          await this.setAvailable('stations', 'Station', Db)
+          await this.setAvailable('stations', 'Station', Db, true)
           await this.chatLog('event', {
             description: 'Refreshed available stations',
           })
@@ -229,14 +320,14 @@ class EventManager extends Logger {
         1000 * 60 * 60 * (config.getSafe('api.queryUpdateHours.stations') || 1),
       )
     }
-    this.intervals.uicons = setInterval(
+    this.intervals.uicons = setLongInterval(
       async () => {
         await this.getUniversalAssets('uicons')
         await this.chatLog('event', { description: 'Refreshed UICONS indexes' })
       },
       1000 * 60 * 60 * (config.getSafe('icons.cacheHrs') || 3),
     )
-    this.intervals.uaudio = setInterval(
+    this.intervals.uaudio = setLongInterval(
       async () => {
         await this.getUniversalAssets('uaudio')
         await this.chatLog('event', { description: 'Refreshed UAUDIO indexes' })
@@ -244,7 +335,7 @@ class EventManager extends Logger {
       1000 * 60 * 60 * (config.getSafe('audio.cacheHrs') || 3),
     )
     if (config.getSafe('api.pogoApiEndpoints.invasions')) {
-      this.intervals.invasions = setInterval(
+      this.intervals.invasions = setLongInterval(
         async () => {
           await this.getInvasions(Db)
           await this.chatLog('event', { description: 'Refreshed invasions' })
@@ -252,7 +343,7 @@ class EventManager extends Logger {
         1000 * 60 * 60 * (config.getSafe('map.misc.invasionCacheHrs') || 1),
       )
     }
-    this.intervals.historical = setInterval(
+    this.intervals.historical = setLongInterval(
       async () => {
         await Db.historicalRarity()
         await this.chatLog('event', {
@@ -265,26 +356,31 @@ class EventManager extends Logger {
         (config.getSafe('api.queryUpdateHours.historicalRarity') || 6),
     )
     if (config.getSafe('api.pogoApiEndpoints.masterfile')) {
-      this.intervals.masterfile = setInterval(
+      this.intervals.masterfile = setLongInterval(
         async () => {
-          await this.getMasterfile(Db.historical, Db.rarity)
-          await this.chatLog('event', { description: 'Refreshed masterfile' })
+          if (await this.getMasterfile(Db.historical, Db.rarity)) {
+            await this.chatLog('event', {
+              description: 'Refreshed masterfile',
+            })
+          }
         },
-        1000 * 60 * 60 * (config.getSafe('map.misc.masterfileCacheHrs') || 6),
+        1000 * 60 * 60 * (config.getSafe('map.misc.masterfileCacheHrs') || 12),
       )
     }
-    if (Pvp) {
-      this.intervals.pvp = setInterval(
-        async () => {
-          await Pvp.fetchLatestPokemon()
+    this.intervals.pokemonData = setLongInterval(
+      async () => {
+        try {
+          await refreshPokemonData()
           await this.chatLog('event', {
-            description: 'Refreshed PVP masterfile',
+            description: 'Refreshed Pokemon base-stat snapshot',
           })
-        },
-        1000 * 60 * 60 * (config.getSafe('map.misc.masterfileCacheHrs') || 6),
-      )
-    }
-    this.intervals.webhooks = setInterval(
+        } catch (e) {
+          this.log.warn('Unable to refresh Pokemon base-stat snapshot', e)
+        }
+      },
+      1000 * 60 * 60 * (config.getSafe('map.misc.masterfileCacheHrs') || 12),
+    )
+    this.intervals.webhooks = setLongInterval(
       async () => {
         await this.getWebhooks()
         await this.chatLog('event', {
@@ -294,7 +390,7 @@ class EventManager extends Logger {
       1000 * 60 * 60 * (config.getSafe('map.misc.webhookCacheHrs') || 1),
     )
 
-    this.intervals.filterCxt = setInterval(
+    this.intervals.filterCxt = setLongInterval(
       async () => {
         await Db.getFilterContext()
         await this.chatLog('event', { description: 'Updated filter contexts' })
@@ -368,23 +464,11 @@ class EventManager extends Logger {
         /** @type {import('@rm/masterfile').Masterfile['invasions']} */
         const newInvasions = await fetch(endpoint).then((res) => res.json())
         if (newInvasions) {
-          this.rocketGruntIDs = Object.keys(newInvasions)
-            .filter((key) => newInvasions[key].grunt === 'Grunt')
-            .map(Number)
-
-          this.rocketLeaderIDs = Object.keys(newInvasions)
-            .filter(
-              (key) =>
-                newInvasions[key].grunt === 'Executive' ||
-                newInvasions[key].grunt === 'Giovanni',
-            )
-            .map(Number)
-
-          this.invasions = newInvasions
+          this.setInvasions(newInvasions)
 
           // Update available rocket Pokemon whenever invasions are refreshed
           if (Db) {
-            await this.setAvailable('pokestops', 'Pokestop', Db)
+            await this.setAvailable('pokestops', 'Pokestop', Db, true)
           }
         }
       } catch (e) {
@@ -397,15 +481,18 @@ class EventManager extends Logger {
    *
    * @param {import("@rm/types").Rarity} historical
    * @param {import("@rm/types").Rarity} dbRarity
+   * @returns {Promise<boolean>} whether the masterfile was refreshed
    */
   async getMasterfile(historical, dbRarity) {
     this.log.info('Fetching Latest Masterfile')
     try {
       const newMf = await generate(true, historical, dbRarity)
-      this.masterfile = newMf ?? this.masterfile
+      this.masterfile = newMf
       this.addAllAvailable()
+      return true
     } catch (e) {
       this.log.warn('Failed to generate latest masterfile:\n', e)
+      return false
     }
   }
 
@@ -418,6 +505,12 @@ class EventManager extends Logger {
         if (category === 'pokemon' && id === '132' && formId === '0') {
           // Wild Ditto uses a synthetic filter key here. Do not backfill it
           // into the masterfile as a real form entry.
+          return
+        }
+        if (!+id) {
+          // Pokémon 0 is an unknown-boss placeholder. Backfilling it would
+          // spawn a hidden, default-enabled `0-0` raid filter that matches
+          // every egg (eggs store raid_pokemon_id/form as 0).
           return
         }
         if (!this.masterfile.pokemon[id]) {

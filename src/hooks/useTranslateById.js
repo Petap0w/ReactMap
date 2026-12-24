@@ -3,9 +3,10 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getFormDisplay } from '@utils/getFormDisplay'
+import { getShowcaseBuddyFilterLabelKey } from '@utils/showcaseFocus'
 
 /**
- * @typedef {{ plural?: boolean, amount?: boolean, alt?: boolean, newLine?: boolean, quest?: boolean, omitFormSuffix?: boolean }} CustomTOptions
+ * @typedef {{ plural?: boolean, amount?: boolean, alt?: boolean, newLine?: boolean, quest?: boolean, omitFormSuffix?: boolean, showDefaultForms?: boolean }} CustomTOptions
  * @typedef {(id: string, options?: CustomTOptions) => string} CustomT
  */
 
@@ -21,7 +22,15 @@ export function useTranslateById(options = {}) {
       language: i18n.i18n.language,
       t: (
         id,
-        { plural, amount, alt, newLine, quest, omitFormSuffix } = options,
+        {
+          plural,
+          amount,
+          alt,
+          newLine,
+          quest,
+          omitFormSuffix,
+          showDefaultForms,
+        } = options,
       ) => {
         if (typeof id !== 'string') {
           return ''
@@ -77,8 +86,14 @@ export function useTranslateById(options = {}) {
             return i18n.t(`lure_${id.slice(1)}`)
           case 'm': {
             // mega energy
-            const a = amount ? `(${id.slice(1).split('-')[1]})` : ''
-            return `${i18n.t(`poke_${id.slice(1).split('-')[0]}`)} ${a}`
+            const [pokemon, megaAmount, tempEvolution] = id
+              .slice(1)
+              .split('-', 3)
+            const a = amount ? `(${megaAmount})` : ''
+            const evolution = tempEvolution
+              ? `${i18n.t(`evo_${tempEvolution}`)} `
+              : ''
+            return `${evolution}${i18n.t(`poke_${pokemon}`)} ${a}`
           }
           case 'p': {
             // experience
@@ -104,6 +119,9 @@ export function useTranslateById(options = {}) {
             return `${i18n.t(`poke_${id.slice(1)}`)} (${i18n.t(
               'quest_reward_9',
             )})`
+          case 'y':
+            // buddy Showcase minimum
+            return i18n.t(getShowcaseBuddyFilterLabelKey(id))
           case 'a':
           // rocket pokemon
           case 'f':
@@ -118,7 +136,7 @@ export function useTranslateById(options = {}) {
               form === undefined
                 ? ''
                 : getFormDisplay(pokemon, form, undefined, {
-                    showDefaultForms: quest,
+                    showDefaultForms: showDefaultForms || quest,
                     appendFormSuffix: !omitFormSuffix,
                   })
             return formLabel
@@ -134,7 +152,9 @@ export function useTranslateById(options = {}) {
       options.amount,
       options.plural,
       options.newLine,
+      options.quest,
       options.omitFormSuffix,
+      options.showDefaultForms,
     ],
   )
 }
